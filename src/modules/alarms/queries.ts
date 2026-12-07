@@ -1,14 +1,35 @@
 import { createSupabaseAdminClient } from '@/config/supabase'
 import { cached, CACHE_5M } from '@/lib/server-cache'
+import { getHolidays, getWorkdays } from '@/modules/streak-panel'
 
 import type { Alarm } from './types'
 
-async function _getActiveAlarms(userId: string): Promise<Alarm[]> {
+const minskDateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Minsk' })
+
+async function getPreviousWorkday(today: string): Promise<string> {
+  const date = new Date(`${today}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() - 1)
+
+  // Read a week at a time to handle long holidays while sharing the calendar cache.
+  for (;;) {
+    const weekStart = new Date(date)
+    weekStart.setUTCDate(weekStart.getUTCDate() - 6)
+    const start = weekStart.toISOString().slice(0, 10)
+    const end = date.toISOString().slice(0, 10)
+    const [holidays, workdays] = await Promise.all([getHolidays(start, end), getWorkdays(start, end)])
+
+    for (; date >= weekStart; date.setUTCDate(date.getUTCDate() - 1)) {
+      const day = date.toISOString().slice(0, 10)
+      const dow = date.getUTCDay()
+      const isWeekend = dow === 0 || dow === 6
+      // Match the nightly WS calculation, including both types of calendar override.
+      if (isWeekend ? workdays.has(day) : !holidays.has(day)) return day
+    }
+  }
+}
+
+async function _getActiveAlarms(userId: string, alarmDate: string): Promise<Alarm[]> {
   const supabase = createSupabaseAdminClient()
-  const now = new Date()
-  const minskNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Minsk' }))
-  minskNow.setDate(minskNow.getDate() - 1)
-  const alarmDate = minskNow.toISOString().slice(0, 10)
 
   const { data, error } = await supabase
     .from('alarms')
@@ -23,10 +44,12 @@ async function _getActiveAlarms(userId: string): Promise<Alarm[]> {
   return (data ?? []) as Alarm[]
 }
 
-export const getActiveAlarms = (userId: string) =>
-  cached(_getActiveAlarms, ['alarms', userId], {
+export async function getActiveAlarms(userId: string): Promise<Alarm[]> {
+  const alarmDate = await getPreviousWorkday(minskDateFormat.format(new Date()))
+  return cached(_getActiveAlarms, ['alarms', userId, alarmDate], {
     tags: [`alarms:${userId}`], revalidate: CACHE_5M,
-  })(userId)
+  })(userId, alarmDate)
+}
 
 export async function getAllAlarms(userId: string): Promise<Alarm[]> {
   const supabase = createSupabaseAdminClient()

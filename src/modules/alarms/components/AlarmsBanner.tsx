@@ -119,7 +119,7 @@ export function AlarmsBanner({ alarms: initialAlarms, showAll = false }: AlarmsB
             <CircleCheckBig size={28} style={{ color: 'var(--apex-success-text)' }} />
           </div>
           <span className="text-[13px] font-semibold" style={{ color: 'var(--apex-text)' }}>
-            Нет напоминаний на сегодня
+            Нет актуальных напоминаний
           </span>
           <span className="text-[11px] mt-1" style={{ color: 'var(--apex-text-muted)' }}>
             Все задачи в порядке
@@ -151,7 +151,7 @@ export function AlarmsBanner({ alarms: initialAlarms, showAll = false }: AlarmsB
           {/* Подзаголовок с ссылкой */}
           <div className="flex items-center justify-between shrink-0 mt-[10px]">
             <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--apex-text-muted)' }}>
-              Напоминания на сегодня
+              Актуальные напоминания
             </div>
             <Link href="/alarms" className="text-[12px] font-semibold" style={{ color: 'var(--apex-primary)' }}>
               Все напоминания →
@@ -161,7 +161,7 @@ export function AlarmsBanner({ alarms: initialAlarms, showAll = false }: AlarmsB
       )}
 
       <div className={`space-y-2 ${showAll ? '' : 'flex-1 flex flex-col mt-1'}`}>
-      {visible.map((alarm, index) => {
+      {visible.map((alarm) => {
         const isResolved = resolvedIds.has(alarm.id)
         const config = ALARM_TYPE_CONFIG[alarm.alarm_type] ?? DEFAULT_TYPE_CONFIG
         const d = alarm.details as Record<string, unknown>
