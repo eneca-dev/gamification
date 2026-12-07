@@ -106,6 +106,7 @@ export function GratitudeWidget({
             </span>
           </div>
           <button
+            data-gratitude-dialog-control="open"
             onClick={() => setShowSendModal(true)}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-bold transition-all hover:scale-105 active:scale-95"
             style={{

@@ -19,6 +19,7 @@ export function SendGratitudeButton({ senderId, quota, recipients, balance }: Se
   return (
     <>
       <button
+        data-gratitude-dialog-control="open"
         onClick={() => setIsOpen(true)}
         className="flex items-center gap-2 px-4 py-2.5 rounded-full text-[12px] font-bold transition-all hover:scale-105 active:scale-95"
         style={{
