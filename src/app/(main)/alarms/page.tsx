@@ -43,7 +43,7 @@ export default async function AlarmsPage() {
             <div className="flex items-center gap-2">
               <Bell size={18} style={{ color: "var(--apex-warning-text)" }} fill="var(--apex-warning-text)" />
               <h1 className="text-[18px] font-bold" style={{ color: "var(--apex-text)" }}>
-                Все напоминания за сегодня
+                Все актуальные напоминания
               </h1>
             </div>
             <span className="text-[12px] font-semibold" style={{ color: "var(--apex-text-muted)" }} data-onboarding="alarms-counter">
@@ -56,13 +56,4 @@ export default async function AlarmsPage() {
       </div>
     </div>
   );
-}
-
-function pluralize(count: number): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod100 >= 11 && mod100 <= 14) return "напоминаний";
-  if (mod10 === 1) return "напоминание";
-  if (mod10 >= 2 && mod10 <= 4) return "напоминания";
-  return "напоминаний";
 }
