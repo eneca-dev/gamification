@@ -193,7 +193,11 @@ export function SendGratitudeModal({
           <h2 id="send-gratitude-title" className="text-[15px] font-extrabold" style={{ color: 'var(--text-primary)' }}>
             {step === 'form' ? 'Поблагодарить коллегу' : (lastSentType === 'thanks' ? 'Спасибо отправлено!' : 'Подарок отправлен!')}
           </h2>
-          <button onClick={handleClose} className="p-1.5 rounded-lg transition-colors hover:bg-[var(--surface)]">
+          <button
+            data-gratitude-dialog-control="close"
+            onClick={handleClose}
+            className="p-1.5 rounded-lg transition-colors hover:bg-[var(--surface)]"
+          >
             <X size={16} style={{ color: 'var(--text-muted)' }} />
           </button>
         </div>
