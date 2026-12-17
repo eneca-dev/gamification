@@ -32,6 +32,7 @@
 | `achievements` | Достижения | `source=achievements` (включает contest) |
 | `contest` | Соревнование | входит в `source=achievements` |
 | `shop` | Магазин | `source=shop` |
+| `promo_code` | Промокод | отдельного фильтра нет, видно во «Все» |
 | `roulette` | Рулетка | В общей истории; прямой `source=roulette` поддержан сервером |
 
 ## Queries

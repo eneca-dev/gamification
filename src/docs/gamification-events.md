@@ -353,6 +353,16 @@ idempotency_key: deadline_ok_l3_{ws_task_id}_{user_id}
 
 ---
 
+## 9. Промокод адаптации
+
+**Механизм:** SQL-функция `redeem_promo_code`, вызывается из приложения (модуль `promo-codes`)
+
+**Условие:** личный код, выпущенный HR на почту сотрудника; почта кода совпадает с `ws_users.email`; не больше 14 дней с `ws_users.created_at` (первая синхронизация из WS); код ещё не активирован
+**Получатель:** сотрудник
+**💎:** `promo_code_onboarding` → сумма из `gamification_event_types.coins` (**+50**, правится в `/admin/events`)
+
+---
+
 ## Полный справочник event_type
 
 Все типы зарегистрированы в `gamification_event_types`. Подробности по трём выключенным ИИ-наградам — в [Нормоконтроле](ai-norm.md) и [тендерных проектах](ai-tender-usage.md).
@@ -371,6 +381,7 @@ idempotency_key: deadline_ok_l3_{ws_task_id}_{user_id}
 | `revit_streak_30_bonus`      | +100 | revit      | PG-триггер                            |
 | `ws_streak_30`               | +100 | ws         | compute-gamification                  |
 | `budget_ok_l3`               | +50  | ws         | compute-gamification                  |
+| `promo_code_onboarding`      | +50  | promo_code | `redeem_promo_code`                   |
 | `revit_streak_7_bonus`       | +25  | revit      | PG-триггер                            |
 | `ws_streak_7`                | +25  | ws         | compute-gamification                  |
 | `gratitude_recipient_points` | +20  | gratitudes | PG-триггер                            |
@@ -467,6 +478,7 @@ idempotency_key: deadline_ok_l3_{ws_task_id}_{user_id}
 | Событие     | Формат ключа                          |
 | ----------- | ------------------------------------- |
 | Топ-1 отдел | `dept_top1_revit_{user_id}_{YYYY-MM}` |
+| Промокод адаптации | `promo_code_onboarding_{user_id}` |
 
 ---
 

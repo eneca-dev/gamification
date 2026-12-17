@@ -7,6 +7,8 @@ import { GratitudeBlockLive } from '@/modules/achievements/components/GratitudeB
 import { TrophyShelf } from '@/modules/achievements/components/TrophyShelf'
 import { getMinskMonth, getNormPersonalActivity } from '@/modules/ai-norm/queries'
 import { AiUsageCard } from '@/modules/ai-norm/components/AiUsageCard'
+import { getPromoBadgeDate } from '@/modules/promo-codes'
+import { PromoBadgeCard } from '@/modules/promo-codes/components/PromoBadgeCard'
 
 function getMonthName(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
@@ -22,13 +24,14 @@ export default async function AchievementsPage() {
   if (!user) redirect('/login')
 
   const normMonth = getMinskMonth()
-  const [progress, gratitudeProgress, normActivity] = await Promise.all([
+  const [progress, gratitudeProgress, normActivity, promoBadgeDate] = await Promise.all([
     user.wsUserId ? getAchievementProgress(user.wsUserId) : null,
     user.wsUserId ? getGratitudeAchievementProgress(user.wsUserId) : [],
     getNormPersonalActivity(user.email, normMonth).catch((error: unknown) => {
       console.error('Failed to load personal norm activity', error)
       return null
     }),
+    user.wsUserId ? getPromoBadgeDate(user.wsUserId) : null,
   ])
 
   const periodStart = progress?.period_start ?? ''
@@ -92,6 +95,12 @@ export default async function AchievementsPage() {
           eventLabel="Проверок по видам"
           rule="Одна проверка документа за месяц выполняет условие достижения. Число проверок и дней использования показано отдельно." />
       </div>
+
+      {promoBadgeDate && (
+        <div className="animate-fade-in-up stagger-2">
+          <PromoBadgeCard redeemedAt={promoBadgeDate} />
+        </div>
+      )}
 
       {/* Стенд кубков */}
       <div className="animate-fade-in-up stagger-2">

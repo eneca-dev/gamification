@@ -37,6 +37,8 @@ import { getContestWinners } from "@/modules/contests";
 import { GratitudeWidget } from "@/modules/gratitudes/components/GratitudeWidget";
 import { getNewsForDashboard } from "@/modules/news/queries";
 import { NewsPanel } from "@/modules/news/components/NewsPanel";
+import { getPromoCodeStatus } from "@/modules/promo-codes";
+import { PromoCodeBanner } from "@/modules/promo-codes/components/PromoCodeBanner";
 import type { DayAppealInfo, RedReason, StreakPanelData } from "@/modules/streak-panel";
 
 const DEPT_COLORS = [
@@ -85,6 +87,7 @@ export default async function DashboardPage() {
     contestWinners,
     news,
     userAppeals,
+    promoCodeStatus,
   ] = await Promise.all([
       wsUserId ? getWsStreakData(wsUserId) : Promise.resolve({
         currentStreak: 0, longestStreak: 0, streakStartDate: null, completedCycles: 0,
@@ -126,6 +129,7 @@ export default async function DashboardPage() {
       getContestWinners(1),
       getNewsForDashboard(wsDeptCode),
       wsUserId ? getUserAppeals(wsUserId) : Promise.resolve([]),
+      wsUserId ? getPromoCodeStatus(wsUserId) : Promise.resolve(null),
     ]);
 
   // Собираем все уникальные ID транзакций из обжалований пользователя
@@ -269,6 +273,8 @@ export default async function DashboardPage() {
           </div>
         )}
       </div>
+
+      <PromoCodeBanner status={promoCodeStatus} />
 
       <div className="3xl:grid 3xl:grid-cols-2 3xl:gap-5 space-y-6 3xl:space-y-0">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-5 animate-fade-in-up stagger-1">

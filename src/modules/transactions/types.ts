@@ -90,6 +90,7 @@ export const EVENT_ICONS: Record<string, string> = {
   ach_gratitude_help: '🏅',
   ach_gratitude_mentoring: '🏅',
   ach_gratitude_quality: '🏅',
+  promo_code_onboarding: '🎁',
 }
 
 export function getEventIcon(eventType: string): string {

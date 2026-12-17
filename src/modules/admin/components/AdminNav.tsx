@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Users, Package, ShoppingBag, Zap, CalendarDays, Trophy, Shield, Newspaper, /*[LOTTERY HIDDEN] Ticket,*/ FileText, Coins, MessageCircle, Calendar, Bot, TrendingUp, SlidersHorizontal, Scale } from 'lucide-react'
+import { Users, Package, ShoppingBag, Zap, CalendarDays, Trophy, Shield, Newspaper, /*[LOTTERY HIDDEN] Ticket,*/ FileText, Coins, MessageCircle, Calendar, Bot, TrendingUp, SlidersHorizontal, Scale, Gift } from 'lucide-react'
 
 const navItems = [
   { href: '/admin/events', label: 'События', icon: Zap, exact: false },
@@ -13,6 +13,7 @@ const navItems = [
   { href: '/admin/achievements', label: 'Достижения', icon: Trophy, exact: false },
   { href: '/admin/shields', label: 'Вторая жизнь', icon: Shield, exact: false },
   { href: '/admin/news', label: 'Новости', icon: Newspaper, exact: false },
+  { href: '/admin/promo-codes', label: 'Промокоды', icon: Gift, exact: false },
   // [LOTTERY HIDDEN] { href: '/admin/lottery', label: 'eneca-game', icon: Ticket, exact: false },
   { href: '/admin/economy', label: 'Экономика', icon: Coins, exact: false },
   { href: '/admin/adoption', label: 'Внедрение', icon: TrendingUp, exact: false },

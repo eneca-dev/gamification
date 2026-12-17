@@ -148,6 +148,7 @@
 - `/admin/products` — `getAllProducts()` + `getAllCategories()` параллельно → `ProductsClient`
 - `/admin/orders` — `getOrders()` → `AdminOrdersClient`
 - `/admin/calendar` — `getCalendarHolidays()` + `getCalendarWorkdays()` параллельно → `CalendarClient`
+- `/admin/promo-codes` — `getPromoCodesForAdmin()` → `PromoCodesAdmin` (модуль `promo-codes`): выпуск личного кода на почту, список со статусами, перевыпуск
 - `/admin/adoption` — `checkIsAdmin()` → `Promise.all` из 5 adoption-queries → `AdoptionDashboard`. Аналитика внедрения геймификации по когорте проектировщиков (ДО = 29–30.06.2026, ПОСЛЕ = с 01.07)
 - `/admin/economy` — Server Component с `checkIsAdmin()` (редирект на `/` для не-админов). Парсит searchParams (`period`, `from`, `to`, `topLevel`), резолвит ISO-границы периода через `resolveEconomyPeriod` (для `'custom'` конвертирует YYYY-MM-DD → ISO начала/конца дня). Параллельно (`Promise.all`) вызывает `getEconomyOverview` + 6× `getEconomyTop` (по одному на каждый источник топа). Передаёт URL-state и данные в `EconomyDashboard`. Дефолты: `period='all'`, `topLevel='user'`
 
