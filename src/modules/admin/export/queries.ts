@@ -8,7 +8,7 @@ const PAGE = 1000
 type Rangeable<T> = {
   range: (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
 }
-async function fetchAll<T>(build: () => Rangeable<T>): Promise<T[]> {
+export async function fetchAll<T>(build: () => Rangeable<T>): Promise<T[]> {
   const rows: T[] = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await build().range(from, from + PAGE - 1)

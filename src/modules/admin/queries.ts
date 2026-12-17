@@ -1,5 +1,7 @@
 import { createSupabaseServerClient, createSupabaseAdminClient } from '@/config/supabase'
 
+import { fetchAll } from './export/queries'
+
 import type {
   EventTypeRow, AdminUserRow, UserDetail, UserTransaction, AdminOrderRow,
   RankingSettingRow, GratitudeSettingRow,
@@ -128,7 +130,8 @@ export async function getUserDetail(userId: string): Promise<UserDetail | null> 
 export async function getOrders(): Promise<AdminOrderRow[]> {
   const supabase = createSupabaseAdminClient()
 
-  const { data, error } = await supabase
+  // PostgREST отдаёт не больше 1000 строк за запрос — грузим постранично; id — для стабильного порядка между страницами
+  const data = await fetchAll(() => supabase
     .from('shop_orders')
     .select(`
       *,
@@ -137,10 +140,9 @@ export async function getOrders(): Promise<AdminOrderRow[]> {
       transaction:gamification_transactions!transaction_id ( coins )
     `)
     .order('created_at', { ascending: false })
+    .order('id'))
 
-  if (error) throw new Error(error.message)
-
-  return (data ?? []).map((row) => {
+  return data.map((row) => {
     const user = Array.isArray(row.user) ? row.user[0] : row.user
     const product = Array.isArray(row.product) ? row.product[0] : row.product
     const transaction = Array.isArray(row.transaction) ? row.transaction[0] : row.transaction
