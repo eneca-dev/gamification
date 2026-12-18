@@ -30,7 +30,7 @@ function submit(code: string) {
 beforeEach(() => redeem.mockReset())
 afterEach(cleanup)
 
-it('ничего не показывает вне 14-дневного окна или после активации', () => {
+it('ничего не показывает вне 30-дневного окна или после активации', () => {
   const { container } = render(<QueryClientProvider client={new QueryClient()}><PromoCodeBanner status={null} /></QueryClientProvider>)
   expect(container.innerHTML).toBe('')
 })

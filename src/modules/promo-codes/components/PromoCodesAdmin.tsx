@@ -73,6 +73,10 @@ export function PromoCodesAdmin({ rows }: PromoCodesAdminProps) {
           активировать его сможет только владелец этой почты в первые {PROMO_WINDOW_DAYS} дней после появления в
           системе (первой синхронизации из Worksection).
         </p>
+        <p className="text-xs mt-1 text-[var(--apex-text-muted)]">
+          Функция пока заморожена: поле ввода промокода скрыто у сотрудников, 50 начисляются автоматически за
+          прохождение онбординга.
+        </p>
         <form onSubmit={handleIssue} className="mt-3 flex flex-col sm:flex-row gap-2 sm:max-w-xl">
           <input
             type="email"

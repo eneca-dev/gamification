@@ -353,11 +353,12 @@ idempotency_key: deadline_ok_l3_{ws_task_id}_{user_id}
 
 ---
 
-## 9. Промокод адаптации
+## 9. Прохождение адаптации (онбординг или промокод)
 
-**Механизм:** SQL-функция `redeem_promo_code`, вызывается из приложения (модуль `promo-codes`)
+**Механизм:** автоматически — `fn_grant_onboarding_reward` из `markTourSeenInDb` (модуль onboarding) и из триггера возвращения из декрета; вручную — `redeem_promo_code` (модуль `promo-codes`). Общий idempotency key: за оба пути не больше одного начисления
 
-**Условие:** личный код, выпущенный HR на почту сотрудника; почта кода совпадает с `ws_users.email`; не больше 14 дней с `ws_users.created_at` (первая синхронизация из WS); код ещё не активирован
+**Условие (авто):** открыты все 5 пользовательских туров — без «Операций» (пропуск засчитывается) внутри окна: новичок — 30 дней с `ws_users.created_at`; вернувшийся из декрета — 30 дней с `ws_users.decree_returned_at`, если между 01.07.2026 и возвращением нет ни зелёного дня, ни `revit_using_plugins`
+**Условие (промокод):** личный код, выпущенный HR на почту сотрудника; почта кода совпадает с `ws_users.email`; не больше 30 дней с `ws_users.created_at` (первая синхронизация из WS); код ещё не активирован
 **Получатель:** сотрудник
 **💎:** `promo_code_onboarding` → сумма из `gamification_event_types.coins` (**+50**, правится в `/admin/events`)
 
@@ -381,7 +382,7 @@ idempotency_key: deadline_ok_l3_{ws_task_id}_{user_id}
 | `revit_streak_30_bonus`      | +100 | revit      | PG-триггер                            |
 | `ws_streak_30`               | +100 | ws         | compute-gamification                  |
 | `budget_ok_l3`               | +50  | ws         | compute-gamification                  |
-| `promo_code_onboarding`      | +50  | promo_code | `redeem_promo_code`                   |
+| `promo_code_onboarding`      | +50  | onboarding / promo_code | `fn_grant_onboarding_reward` / `redeem_promo_code` |
 | `revit_streak_7_bonus`       | +25  | revit      | PG-триггер                            |
 | `ws_streak_7`                | +25  | ws         | compute-gamification                  |
 | `gratitude_recipient_points` | +20  | gratitudes | PG-триггер                            |
@@ -478,7 +479,7 @@ idempotency_key: deadline_ok_l3_{ws_task_id}_{user_id}
 | Событие     | Формат ключа                          |
 | ----------- | ------------------------------------- |
 | Топ-1 отдел | `dept_top1_revit_{user_id}_{YYYY-MM}` |
-| Промокод адаптации | `promo_code_onboarding_{user_id}` |
+| Прохождение адаптации (онбординг и промокод) | `promo_code_onboarding_{user_id}` |
 
 ---
 

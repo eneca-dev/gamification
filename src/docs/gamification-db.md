@@ -87,6 +87,7 @@
 | `is_active`       | boolean                | Деактивация при отсутствии в WS API                                  |
 | `synced_at`       | timestamptz            | Время последнего изменения записи синком — не дата появления         |
 | `created_at`      | timestamptz NOT NULL DEFAULT now() | Первая синхронизация из WS. Неизменяема (триггер `trg_ws_users_keep_created_at`). У записей до 2026-12-17 восстановлена по самому раннему следу (statuses, events, profile) |
+| `decree_returned_at` | timestamptz | Когда синк перевёл сотрудника из команды «Декретный» в другую (`trg_ws_users_mark_decree_return`; следом `trg_ws_users_grant_on_decree_return` пробует начислить за адаптацию). Истории до 2026-12-17 нет |
 
 **Частота обновления:** ежедневно (VPS-оркестратор). Обновляет существующие записи, деактивирует удалённых, реактивирует вернувшихся. Никогда не удаляет строки — только `is_active = false`. Поля `user_id`, `department_code` и `is_admin` не трогаются синком.
 

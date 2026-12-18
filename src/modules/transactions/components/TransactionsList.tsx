@@ -58,6 +58,7 @@ const SOURCE_CONFIG: Record<string, SourceConfig> = {
   contest: { icon: Trophy, label: 'Соревнование', bg: 'var(--tag-yellow-bg)', color: 'var(--tag-yellow-text)' },
   achievements: { icon: Award, label: 'Достижения', bg: 'var(--tag-teal-bg)', color: 'var(--tag-teal-text)' },
   promo_code: { icon: Gift, label: 'Промокод', bg: 'var(--tag-teal-bg)', color: 'var(--tag-teal-text)' },
+  onboarding: { icon: Gift, label: 'Адаптация', bg: 'var(--tag-teal-bg)', color: 'var(--tag-teal-text)' },
   shop: { icon: ShoppingBag, label: 'Магазин', bg: 'var(--tag-gray-bg)', color: 'var(--tag-gray-text)' },
 }
 

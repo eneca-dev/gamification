@@ -79,7 +79,7 @@ export async function issuePromoCode(input: IssuePromoCodeInput): Promise<Action
 
   const supabase = createSupabaseAdminClient()
 
-  // Код бесполезен, если сотрудник появился в системе больше 14 дней назад
+  // Код бесполезен, если сотрудник появился в системе больше PROMO_WINDOW_DAYS дней назад
   const { data: wsUser, error: userError } = await supabase
     .from('ws_users')
     .select('created_at')

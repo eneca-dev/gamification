@@ -18,7 +18,7 @@ function isInWindow(createdAt: unknown): boolean {
   return !Number.isNaN(deadline) && deadline >= Date.now()
 }
 
-/** null — баннер не показываем: сотрудник появился больше 14 дней назад или код уже активирован */
+/** null — баннер не показываем: сотрудник появился больше PROMO_WINDOW_DAYS дней назад или код уже активирован */
 export async function getPromoCodeStatus(wsUserId: string): Promise<PromoCodeStatus | null> {
   const supabase = createSupabaseAdminClient()
 
@@ -48,15 +48,18 @@ export async function getPromoCodeStatus(wsUserId: string): Promise<PromoCodeSta
   return { rewardCoins: eventTypeRes.data.coins as number }
 }
 
-/** Дата получения бейджа «Успешный старт» или null */
+/**
+ * Дата получения бейджа «Успешный старт» или null.
+ * Промокод и онбординг пишут одно событие с общим idempotency key — ищем по нему
+ */
 export async function getPromoBadgeDate(wsUserId: string): Promise<string | null> {
   const supabase = createSupabaseAdminClient()
   const { data } = await supabase
-    .from('promo_codes')
-    .select('redeemed_at')
-    .eq('redeemed_by', wsUserId)
+    .from('gamification_event_logs')
+    .select('created_at')
+    .eq('idempotency_key', `promo_code_onboarding_${wsUserId}`)
     .maybeSingle()
-  return (data?.redeemed_at as string | undefined) ?? null
+  return (data?.created_at as string | undefined) ?? null
 }
 
 function adminState(redeemedAt: string | null, createdAt: string | null): PromoCodeAdminState {

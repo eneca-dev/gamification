@@ -146,19 +146,19 @@ describe('issuePromoCode — выпуск кода в админке', () => {
   })
 
   it('выпускает код сотруднику, которого синхронизация добавила 13 дней назад', async () => {
-    respond('ws_users', { data: { created_at: daysAgo(13) } })
+    respond('ws_users', { data: { created_at: daysAgo(29) } })
     respond('promo_codes', { error: null })
     expect((await issuePromoCode({ email: 'a@enecagroup.com' })).success).toBe(true)
     expect(callsOf('ws_users', 'select')).toEqual([['created_at']])
   })
 
-  it('не выпускает код, если сотрудник появился в системе больше 14 дней назад', async () => {
-    respond('ws_users', { data: { created_at: daysAgo(15) } })
+  it('не выпускает код, если сотрудник появился в системе больше 30 дней назад', async () => {
+    respond('ws_users', { data: { created_at: daysAgo(31) } })
 
     const result = await issuePromoCode({ email: 'a@enecagroup.com' })
 
     expect(result).toMatchObject({ success: false })
-    expect(result.success === false && result.error).toContain('больше 14 дней')
+    expect(result.success === false && result.error).toContain('больше 30 дней')
     expect(callsOf('promo_codes', 'insert')).toHaveLength(0)
   })
 
@@ -256,8 +256,8 @@ describe('getPromoCodeStatus — кому показывается плашка 
   it.each([
     ['только что добавлен', 0],
     ['добавлен 1 день назад', 1 * 86_400_000],
-    ['добавлен 13 дней 23 часа назад', 14 * 86_400_000 - 60 * MINUTE],
-    ['ровно 14 дней назад (граница включительно, как в SQL)', 14 * 86_400_000],
+    ['добавлен 29 дней 23 часа назад', 30 * 86_400_000 - 60 * MINUTE],
+    ['ровно 30 дней назад (граница включительно, как в SQL)', 30 * 86_400_000],
   ])('показывает: %s', async (_, ago) => {
     employee(createdAgo(ago))
     notRedeemed()
@@ -265,8 +265,8 @@ describe('getPromoCodeStatus — кому показывается плашка 
   })
 
   it.each([
-    ['14 дней и 1 минута', 14 * 86_400_000 + MINUTE],
-    ['15 дней', 15 * 86_400_000],
+    ['30 дней и 1 минута', 30 * 86_400_000 + MINUTE],
+    ['31 день', 31 * 86_400_000],
     ['год', 365 * 86_400_000],
   ])('не показывает, если сотрудник появился в системе %s назад', async (_, ago) => {
     employee(createdAgo(ago))
@@ -335,14 +335,14 @@ describe('getPromoCodesForAdmin — статусы в списке', () => {
       data: [
         { id: '1', email: 'waiting@enecagroup.com', code: 'AAAA2222', issued_at: daysAgo(1), reissued_at: null, redeemed_at: null },
         { id: '2', email: 'active@enecagroup.com', code: 'BBBB2222', issued_at: daysAgo(5), reissued_at: daysAgo(1), redeemed_at: null },
-        { id: '3', email: 'expired@enecagroup.com', code: 'CCCC2222', issued_at: daysAgo(20), reissued_at: null, redeemed_at: null },
+        { id: '3', email: 'expired@enecagroup.com', code: 'CCCC2222', issued_at: daysAgo(40), reissued_at: null, redeemed_at: null },
         { id: '4', email: 'done@enecagroup.com', code: 'DDDD2222', issued_at: daysAgo(9), reissued_at: null, redeemed_at: daysAgo(2) },
       ],
     })
     respond('ws_users', {
       data: [
         { email: 'Active@enecagroup.com', first_name: 'Анна', last_name: 'Иванова', created_at: daysAgo(4) },
-        { email: 'expired@enecagroup.com', first_name: 'Пётр', last_name: 'Петров', created_at: daysAgo(18) },
+        { email: 'expired@enecagroup.com', first_name: 'Пётр', last_name: 'Петров', created_at: daysAgo(35) },
         { email: 'done@enecagroup.com', first_name: 'Олег', last_name: 'Сидоров', created_at: daysAgo(6) },
       ],
     })
@@ -351,8 +351,8 @@ describe('getPromoCodesForAdmin — статусы в списке', () => {
 
     expect(rows.map((r) => [r.email, r.userName, r.state])).toEqual([
       ['waiting@enecagroup.com', null, { kind: 'waiting' }],
-      ['active@enecagroup.com', 'Иванова Анна', { kind: 'active', deadline: daysAgo(4 - 14) }],
-      ['expired@enecagroup.com', 'Петров Пётр', { kind: 'expired', deadline: daysAgo(18 - 14) }],
+      ['active@enecagroup.com', 'Иванова Анна', { kind: 'active', deadline: daysAgo(4 - 30) }],
+      ['expired@enecagroup.com', 'Петров Пётр', { kind: 'expired', deadline: daysAgo(35 - 30) }],
       ['done@enecagroup.com', 'Сидоров Олег', { kind: 'redeemed', redeemedAt: daysAgo(2) }],
     ])
     expect(rows[1].reissuedAt).toBe(daysAgo(1))

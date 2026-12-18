@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 // Дублирует интервал в SQL-функции redeem_promo_code: здесь только видимость баннера
 // и статусы в админке, решение об активации принимает БД
-export const PROMO_WINDOW_DAYS = 14
+export const PROMO_WINDOW_DAYS = 30
 
 export const PROMO_BADGE_LABEL = 'Успешный старт'
 
@@ -36,7 +36,7 @@ export interface PromoCodeStatus {
 }
 
 /**
- * waiting — почты ещё нет в ws_users, 14 дней начнутся с первой синхронизации из Worksection
+ * waiting — почты ещё нет в ws_users, 30 дней начнутся с первой синхронизации из Worksection
  * active — окно открыто до deadline
  */
 export type PromoCodeAdminState =

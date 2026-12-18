@@ -46,7 +46,7 @@ Sidebar рендерит кнопку «Запустить онбординг» 
 `src/modules/onboarding/page-slug.ts` — единый источник правды для `PAGE_SLUG_MAP`:
 - `getPageSlug(pathname)` — точное совпадение + `PAGE_SLUG_PATTERNS` (regex для динамических маршрутов), используется автозапуском
 - `getPageSlugWithFallback(pathname)` — точное + паттерны + префиксное, используется Sidebar-кнопкой. Более длинные пути проверяются первыми (`/admin/users` раньше `/admin`)
-- `PAGE_SLUG_PATTERNS` — массив `{ pattern, slug }` для маршрутов без точного совпадения (например, `/admin/help/<slug>/edit` → `admin-help-edit`). Проверяется после точного совпадения и до префиксного
+- `PAGE_SLUG_PATTERNS` — массив `{ pattern, slug }` для маршрутов без точного совпадения (`/admin/help/<slug>/edit` → `admin-help-edit`; `/help/<slug>` → `help`, т.к. `/help` редиректит на первую статью и без шаблона тур справки не стартовал автоматически). Проверяется после точного совпадения и до префиксного
 
 ## Туры
 
@@ -80,7 +80,7 @@ Sidebar рендерит кнопку «Запустить онбординг» 
 ## Actions
 
 - `getOnboardingSeenSlugs(userId)` — возвращает `string[]` из `profiles.onboarding_seen`; вызывается один раз при монтировании провайдера
-- `markTourSeenInDb(userId, pageSlug)` — добавляет slug в массив; вызывается в фоне параллельно с записью в localStorage
+- `markTourSeenInDb(pageSlug)` — добавляет slug в массив; вызывается в фоне параллельно с записью в localStorage. Затем (и при повторном запуске уже записанного тура) вызывает `fn_grant_onboarding_reward` — 💎 за адаптацию, если открыты все 5 пользовательских туров (без «Операций») и окно открыто (см. `promo-codes.md`). При начислении ревалидирует баланс, операции и `/`. При подмене пользователя не начисляет
 
 ## Ограничения
 
