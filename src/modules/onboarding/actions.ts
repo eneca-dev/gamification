@@ -1,7 +1,10 @@
 'use server'
 
+import { revalidatePath, revalidateTag } from 'next/cache'
+
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/config/supabase'
 import { getCurrentUser } from '@/modules/auth'
+import { balanceTag } from '@/modules/shop/queries'
 
 /**
  * Возвращает список slug-ов туров, которые пользователь уже видел.
@@ -40,10 +43,21 @@ export async function markTourSeenInDb(pageSlug: string): Promise<void> {
     .single()
 
   const current: string[] = data?.onboarding_seen ?? []
-  if (current.includes(pageSlug)) return
+  if (!current.includes(pageSlug)) {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ onboarding_seen: [...current, pageSlug] })
+      .eq('user_id', userId)
+    if (error) return
+  }
+  if (!user.wsUserId || user.isImpersonating) return
 
-  await supabase
-    .from('profiles')
-    .update({ onboarding_seen: [...current, pageSlug] })
-    .eq('user_id', userId)
+  // Окно (новичок / вернувшийся из декрета — 30 дней) и набор туров проверяет БД; повторно не начислит.
+  // Пробуем и при повторном запуске тура — на случай, если прошлый вызов не дошёл
+  const { data: granted } = await supabase.rpc('fn_grant_onboarding_reward', { p_user_id: user.wsUserId })
+  if (granted !== true) return
+
+  revalidateTag(balanceTag(user.wsUserId), 'max')
+  revalidateTag(`transactions:${user.email}`, 'max')
+  revalidatePath('/')
 }

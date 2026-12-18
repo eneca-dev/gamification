@@ -85,7 +85,9 @@
 | `user_id`         | uuid NULL → auth.users | Заполняется при OAuth-входе                                          |
 | `is_admin`        | boolean DEFAULT false  | Флаг администратора. Попадает в JWT через `custom_access_token_hook` |
 | `is_active`       | boolean                | Деактивация при отсутствии в WS API                                  |
-| `synced_at`       | timestamptz            |                                                                      |
+| `synced_at`       | timestamptz            | Время последнего изменения записи синком — не дата появления         |
+| `created_at`      | timestamptz NOT NULL DEFAULT now() | Первая синхронизация из WS. Неизменяема (триггер `trg_ws_users_keep_created_at`). У записей до 2026-12-17 восстановлена по самому раннему следу (statuses, events, profile) |
+| `decree_returned_at` | timestamptz | Когда синк перевёл сотрудника из команды «Декретный» в другую (`trg_ws_users_mark_decree_return`; следом `trg_ws_users_grant_on_decree_return` пробует начислить за адаптацию). Истории до 2026-12-17 нет |
 
 **Частота обновления:** ежедневно (VPS-оркестратор). Обновляет существующие записи, деактивирует удалённых, реактивирует вернувшихся. Никогда не удаляет строки — только `is_active = false`. Поля `user_id`, `department_code` и `is_admin` не трогаются синком.
 
@@ -399,6 +401,7 @@ UNIQUE(user_email, ws_task_id, cost_date).
 | `ws_streak_7`                | +25   | Бонус за стрик 7 зелёных дней (WS)                       |
 | `gratitude_recipient_points` | +20   | 💎 получателю благодарности                              |
 | `revit_using_plugins`        | +10   | 💎 за использование плагина                              |
+| `promo_code_onboarding`      | +50   | Промокод адаптации (см. `promo-codes.md`)                |
 | `budget_ok_l3_lead_bonus`    | +5    | Бонус тимлиду L2 за закрытие дочерней L3 в бюджете       |
 | `green_day`                  | +3    | Зелёный день (все проверки пройдены)                     |
 | `budget_revoked_l3_lead`     | -5    | Отзыв бонуса тимлиду: бюджет L3 превышен                 |
@@ -435,7 +438,7 @@ UNIQUE(user_email, ws_task_id, cost_date).
 | `user_id`         | uuid → ws_users                     |                                                     |
 | `user_email`      | text                                | Денормализовано для удобства                        |
 | `event_type`      | text → gamification_event_types.key |                                                     |
-| `source`          | text                                | Источник: `revit`, `gratitudes`, `ws`, `shop`, `contest`, `achievements` |
+| `source`          | text                                | Источник: `revit`, `gratitudes`, `ws`, `shop`, `contest`, `achievements`, `promo_code` |
 | `event_date`      | date                                | Дата события                                        |
 | `details`         | jsonb NULL                          | Детали (plugin_name, launch_count, gratitude_id...) |
 | `idempotency_key` | text UNIQUE NULL                    | Защита от дублей                                    |
@@ -490,6 +493,10 @@ SET total_coins = COALESCE((SELECT SUM(coins) FROM gamification_transactions t W
 ```
 
 После запуска `process_gamification_event` clamp'ит штрафы по факту, поэтому `SUM(transactions)` уже не может быть отрицательной для новых транзакций.
+
+#### `promo_codes`
+
+Личные промокоды адаптации: одна строка на почту (`UNIQUE(email)`), активация отмечается в той же строке (`redeemed_at`, `redeemed_by`, `event_id`). RLS без политик, доступ только через service_role, активация — `redeem_promo_code`. Подробнее — `promo-codes.md`.
 
 #### `revit_user_streaks` (267 строк)
 

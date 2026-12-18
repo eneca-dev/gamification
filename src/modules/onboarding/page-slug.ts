@@ -24,10 +24,12 @@ export const PAGE_SLUG_MAP: Record<string, string> = {
 
 /**
  * Динамические маршруты, где slug определяется по шаблону, а не точным
- * совпадением (редактор статьи справки: /admin/help/<slug>/edit и /admin/help/new/edit).
+ * совпадением (редактор статьи справки, статья справки /help/<slug>).
  */
 const PAGE_SLUG_PATTERNS: { pattern: RegExp; slug: string }[] = [
   { pattern: /^\/admin\/help\/[^/]+\/edit$/, slug: 'admin-help-edit' },
+  // /help сразу редиректит на первую статью — без этого тур справки не стартует сам
+  { pattern: /^\/help\/[^/]+$/, slug: 'help' },
 ]
 
 /**
