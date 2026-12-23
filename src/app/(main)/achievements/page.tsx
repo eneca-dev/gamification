@@ -9,6 +9,7 @@ import { getMinskMonth, getNormPersonalActivity } from '@/modules/ai-norm/querie
 import { AiUsageCard } from '@/modules/ai-norm/components/AiUsageCard'
 import { getPromoBadgeDate } from '@/modules/promo-codes'
 import { PromoBadgeCard } from '@/modules/promo-codes/components/PromoBadgeCard'
+import { getPracticeActivity } from '@/modules/practices'
 
 function getMonthName(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
@@ -24,7 +25,7 @@ export default async function AchievementsPage() {
   if (!user) redirect('/login')
 
   const normMonth = getMinskMonth()
-  const [progress, gratitudeProgress, normActivity, promoBadgeDate] = await Promise.all([
+  const [progress, gratitudeProgress, normActivity, promoBadgeDate, practiceActivity] = await Promise.all([
     user.wsUserId ? getAchievementProgress(user.wsUserId) : null,
     user.wsUserId ? getGratitudeAchievementProgress(user.wsUserId) : [],
     getNormPersonalActivity(user.email, normMonth).catch((error: unknown) => {
@@ -32,7 +33,15 @@ export default async function AchievementsPage() {
       return null
     }),
     user.wsUserId ? getPromoBadgeDate(user.wsUserId) : null,
+    // null — начисления за практики не включены, блок скрыт; 'error' — показать ошибку в карточке
+    user.wsUserId
+      ? getPracticeActivity(user.wsUserId, normMonth).catch((error: unknown) => {
+        console.error('Failed to load practice activity', error)
+        return 'error' as const
+      })
+      : null,
   ])
+  const practiceData = practiceActivity === 'error' ? null : practiceActivity
 
   const periodStart = progress?.period_start ?? ''
   const periodEnd = progress?.period_end ?? ''
@@ -89,11 +98,19 @@ export default async function AchievementsPage() {
         </div>
       </div>
 
-      <div className="animate-fade-in-up stagger-2">
+      <div className={`grid grid-cols-1 gap-5 animate-fade-in-up stagger-2 ${practiceActivity ? 'md:grid-cols-2' : ''}`}>
         <AiUsageCard title="Нормоконтроль" month={normMonth}
           events={normActivity?.checks ?? null} dates={normActivity?.dates ?? []}
           eventLabel="Проверок по видам"
           rule="Одна проверка документа за месяц выполняет условие достижения. Число проверок и дней использования показано отдельно." />
+        {practiceActivity && (
+          <AiUsageCard title="ЭНЭКА.Практики" month={normMonth}
+            events={practiceData ? practiceData.created + practiceData.approved : null}
+            dates={practiceData?.dates ?? []}
+            summary={practiceData ? `Опубликовано карточек: ${practiceData.created} · Одобрено чужих: ${practiceData.approved}` : undefined}
+            showProgress={false}
+            rule="Кристаллы за первую публикацию своей карточки и за одобрение чужой. Данные обновляются раз в сутки." />
+        )}
       </div>
 
       {promoBadgeDate && (

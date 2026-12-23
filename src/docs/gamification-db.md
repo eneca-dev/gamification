@@ -370,6 +370,23 @@ UNIQUE(user_email, ws_task_id, cost_date).
 
 **Триггер:** `trg_award_revit_points` → `fn_award_revit_points()` — начисляет `revit_using_plugins` (+10) за первый плагин дня (идемпотентно через `details.plugins[]`). Стрики и milestones — отдельным VPS-скриптом `compute-revit-gamification` (миграция 040).
 
+#### `practice_events`
+
+Факты первой публикации карточек ЭНЭКА.Практик из API Практик. PK `id` — id события в Практиках. RLS включён без политик: доступ только `service_role`.
+
+| Колонка        | Тип         | Описание                                                       |
+| -------------- | ----------- | -------------------------------------------------------------- |
+| `type`         | text CHECK  | `practice_created` / `practice_approved`                       |
+| `email`        | text        | Нижний регистр, на момент публикации                           |
+| `practice_id`  | uuid        | Карточка; общая у создания и одобрения                         |
+| `published_at` | timestamptz | Время публикации                                               |
+| `event_date`   | date        | Дата публикации по Минску                                      |
+| `user_id`      | uuid FK NULL| `ws_users.id`; NULL — сотрудник не найден, повтор каждую ночь  |
+| `awarded_at`   | timestamptz NULL | Когда начислено; NULL — не начислено (в т.ч. тип выключен) |
+| `synced_at`    | timestamptz |                                                                |
+
+**Частота обновления:** ежедневно VPS-скриптом `sync-practices`, окно 7 дней. Upsert по `id` без перезаписи. Миграция `20261223104604_practice_events`.
+
 #### `at_gratitudes` — устаревшая таблица (не используется)
 
 Устаревшая таблица благодарностей из старой системы. Отключена, будет удалена. Благодарности теперь хранятся в таблице `gratitudes` (см. модуль `gratitudes`).
@@ -666,6 +683,7 @@ VPS-скрипты, заменившие Edge Function `sync-plugin-launches`:
 | `sync-ws-absences.ts`      | `ws_user_absences`                                                                                                                                                                                                   | Синк отсутствий: vacation/sick_leave из `get_users_schedule` за вчера; sick_day — из `get_events&period=8d&id_project=130340` + `get_task` на каждую затронутую подзадачу под `4905680` |
 | `sync-task-events.ts`      | `ws_task_status_changes`                                                                                                                                                                                             | Синк смен статусов из WS API get_events (period=1d1h). Парсит теги «Система планирования»                                                                                       |
 | `compute-gamification.ts`  | `gamification_event_logs`, `gamification_transactions`, `gamification_balances`, `ws_user_streaks`, `ws_daily_statuses`, `budget_pending`, `deadline_pending`, `ws_task_budget_checkpoints`, `ws_daily_report_tasks` | Основной движок WS-геймификации: нарушения, статусы дней, стрики, бюджеты, дедлайны, транзакции. Пропускает Сб/Вс (кроме `calendar_workdays`) и праздники (`calendar_holidays`) |
+| `sync-practices.ts`       | `practice_events`; при включённых типах — `gamification_event_logs`, `gamification_transactions`, `gamification_balances` | API ЭНЭКА.Практик за 7 дней → сопоставление по email → `process_gamification_event` (`practices:<id>`). Отдельный блок `practicesSteps` до достижений |
 
 Ночной `catch-up-streak-milestones.ts` вызывает `fn_catch_up_streak_milestones()` после расчёта WS и Revit. Функция один раз читает каждый effective-стрик, идемпотентно выдаёт пропущенные бонусы 7/30/90 и закрывает циклы WS 90 / Revit 30. Для этой RPC установлен `statement_timeout = 30s`; запуск разрешён `service_role`. Для восстановления конкретной даты служебная роль может вызвать `fn_catch_up_streak_milestones_for_date(date)`. Она использует текущее состояние стриков, поэтому подходит для немедленного повтора пропущенного запуска; восстановление более старых дат требует отдельной сверки истории. Повторный вызов за ту же дату не должен создавать событий или транзакций. После восстановления прошлого дня необходимо обновить материализованные рейтинги и сверить сохранённый снимок рейтинга за `ranking_date`.
 

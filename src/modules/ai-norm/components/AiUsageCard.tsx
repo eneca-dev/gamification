@@ -5,8 +5,12 @@ interface AiUsageCardProps {
   month: string
   events: number | null
   dates: string[]
-  eventLabel: string
+  eventLabel?: string
   rule: string
+  /** Своя строка со счётчиками вместо «eventLabel: N · дней использования: D» */
+  summary?: string
+  /** false — карточка без достижения: нет полосы прогресса и отметки о выполнении */
+  showProgress?: boolean
 }
 
 function monthLabel(month: string): string {
@@ -22,7 +26,7 @@ function dayLabel(date: string): string {
 }
 
 export function AiUsageCard({
-  title, month, events, dates, eventLabel, rule,
+  title, month, events, dates, eventLabel, rule, summary, showProgress = true,
 }: AiUsageCardProps) {
   const days = dates.length
   const completed = days > 0
@@ -47,19 +51,19 @@ export function AiUsageCard({
         <p className="mt-2 text-sm" style={{ color: 'var(--text-secondary)' }}>Не удалось загрузить данные. Попробуйте обновить страницу позже.</p>
       ) : (
         <>
-          <div className="mt-2 flex items-center gap-3">
+          {showProgress && <div className="mt-2 flex items-center gap-3">
             <span className="shrink-0 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Прогресс достижения</span>
             <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full" style={{ background: 'var(--surface)' }}
               role="progressbar" aria-label={`Прогресс достижения ${title}`} aria-valuenow={completed ? 1 : 0} aria-valuemin={0} aria-valuemax={1}>
               <div className="h-full rounded-full" style={{ width: `${progress}%`, background: 'var(--apex-primary)' }} />
             </div>
             <span className="shrink-0 text-sm font-bold" style={{ color: 'var(--text-primary)' }}>{completed ? 1 : 0}<span className="font-medium" style={{ color: 'var(--text-muted)' }}> / 1</span></span>
-          </div>
+          </div>}
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <p style={{ color: 'var(--text-secondary)' }}>
-              {events === 0 ? 'Данных за этот месяц пока нет' : `${eventLabel}: ${events} · дней использования: ${days}`}
+              {events === 0 ? 'Данных за этот месяц пока нет' : summary ?? `${eventLabel}: ${events} · дней использования: ${days}`}
             </p>
-            {completed && <p className="font-semibold" style={{ color: 'var(--apex-primary)' }}>Условие достижения выполнено</p>}
+            {showProgress && completed && <p className="font-semibold" style={{ color: 'var(--apex-primary)' }}>Условие достижения выполнено</p>}
             {dates.length > 0 && (
               <div className="flex flex-wrap gap-1" aria-label="Даты использования">
                 {dates.slice(0, 4).map((date) => (
