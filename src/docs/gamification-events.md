@@ -364,11 +364,24 @@ idempotency_key: deadline_ok_l3_{ws_task_id}_{user_id}
 
 ---
 
+## 10. Карточки ЭНЭКА.Практик
+
+**Механизм:** VPS-скрипт `sync-practices` (блок `practicesSteps`, до достижений) забирает из API Практик факты первой публикации за последние 7 минских дней в `practice_events`, сопоставляет почту с `ws_users` и вызывает `process_gamification_event` (`source = 'practices'`)
+**Получатель:** `practice_created` — автор карточки; `practice_approved` — эксперт, одобривший чужую карточку. Эксперт за свою карточку получает только `practice_created`
+**Дата:** `event_date` = дата публикации по Минску, даже если сотрудник сопоставлен позже
+**💎:** суммы и включение — из `gamification_event_types` (`practice_created` 50, `practice_approved` 30 — заглушки до согласования). Оба типа `is_active = false` до релиза v2: события копятся в `practice_events`, транзакций нет. При включении начисляется весь накопленный хвост — если не нужно, перед включением проставить ему `awarded_at`
+**Не обрабатывается:** снятие карточки с публикации (в API нет такого события), лимиты
+**UI:** карточка «ЭНЭКА.Практики» на `/achievements` появляется при включении `practice_created` (модуль `practices`)
+
+---
+
 ## Полный справочник event_type
 
 Все типы зарегистрированы в `gamification_event_types`. Подробности по трём выключенным ИИ-наградам — в [Нормоконтроле](ai-norm.md) и [тендерных проектах](ai-tender-usage.md).
 
 `ai_norm_check_monthly`, `ai_tender_advisor_monthly` и `ai_tender_digest_monthly` имеют настроенную стоимость 200 💎, но `is_active=false` и `create_transaction=false`: загрузка исходных событий сейчас не создаёт транзакций.
+
+`practice_created` (50 💎) и `practice_approved` (30 💎) — `is_active=false` до релиза v2, см. раздел 10.
 
 **С начислением/списанием 💎:**
 
@@ -480,6 +493,7 @@ idempotency_key: deadline_ok_l3_{ws_task_id}_{user_id}
 | ----------- | ------------------------------------- |
 | Топ-1 отдел | `dept_top1_revit_{user_id}_{YYYY-MM}` |
 | Прохождение адаптации (онбординг и промокод) | `promo_code_onboarding_{user_id}` |
+| Карточка ЭНЭКА.Практик (создание и одобрение) | `practices:{id события Практик}` |
 
 ---
 

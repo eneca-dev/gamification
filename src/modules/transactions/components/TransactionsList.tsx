@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { ChevronDown, ChevronUp, ExternalLink, XCircle, Briefcase, Building2, Heart, Trophy, Award, Gift, ShoppingBag, Tag, ArrowUpRight, ArrowDownLeft, Check } from 'lucide-react'
+import { ChevronDown, ChevronUp, ExternalLink, XCircle, Briefcase, Building2, Heart, Trophy, Award, Gift, ShoppingBag, Tag, ArrowUpRight, ArrowDownLeft, Check, Lightbulb } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { CoinIcon } from '@/components/CoinIcon'
@@ -59,6 +59,7 @@ const SOURCE_CONFIG: Record<string, SourceConfig> = {
   achievements: { icon: Award, label: 'Достижения', bg: 'var(--tag-teal-bg)', color: 'var(--tag-teal-text)' },
   promo_code: { icon: Gift, label: 'Промокод', bg: 'var(--tag-teal-bg)', color: 'var(--tag-teal-text)' },
   onboarding: { icon: Gift, label: 'Адаптация', bg: 'var(--tag-teal-bg)', color: 'var(--tag-teal-text)' },
+  practices: { icon: Lightbulb, label: 'Практики', bg: 'var(--tag-yellow-bg)', color: 'var(--tag-yellow-text)' },
   shop: { icon: ShoppingBag, label: 'Магазин', bg: 'var(--tag-gray-bg)', color: 'var(--tag-gray-text)' },
 }
 
