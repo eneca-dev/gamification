@@ -27,9 +27,24 @@ export async function getPracticeActivity(wsUserId: string, month: string): Prom
   if (error) throw new Error(`Не удалось загрузить публикации практик: ${error.message}`)
 
   const rows = data ?? []
+  const approved = rows.filter((row) => row.type === 'practice_approved').length
+
+  // Ролей API не отдаёт: экспертом считаем того, кто одобрял хоть раз за всё время
+  let canApprove = approved > 0
+  if (!canApprove) {
+    const { count, error: approverError } = await supabase
+      .from('practice_events')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', wsUserId)
+      .eq('type', 'practice_approved')
+    if (approverError) throw new Error(`Не удалось проверить одобрения практик: ${approverError.message}`)
+    canApprove = (count ?? 0) > 0
+  }
+
   return {
     created: rows.filter((row) => row.type === 'practice_created').length,
-    approved: rows.filter((row) => row.type === 'practice_approved').length,
+    approved,
+    canApprove,
     dates: [...new Set(rows.map((row) => row.event_date as string))].sort((a, b) => b.localeCompare(a)),
   }
 }
