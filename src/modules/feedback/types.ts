@@ -28,7 +28,6 @@ export const appealStatusLabels: Record<AppealStatus, string> = {
   rejected: 'Отклонено',
 }
 
-const dateRegex = /^\d{4}-\d{2}-\d{2}$/
 
 const bugOrSuggestionSchema = z.object({
   type: z.enum(['bug', 'suggestion']),
@@ -40,8 +39,8 @@ const bugOrSuggestionSchema = z.object({
 
 const appealSchema = z.object({
   type: z.literal('appeal'),
-  dates: z.array(z.string().regex(dateRegex)).default([]),
-  transaction_ids: z.array(z.string().uuid()).default([]),
+  dates: z.array(z.string().date()).max(124).default([]),
+  transaction_ids: z.array(z.string().uuid()).max(100).default([]),
   description: z.string().min(5, 'Опишите ситуацию подробнее (минимум 5 символов)').max(2000),
   task_url: z.string().url('Некорректная ссылка').optional().or(z.literal('')),
   image_urls: z.array(z.string().url()).default([]),

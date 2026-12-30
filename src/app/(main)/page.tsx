@@ -128,36 +128,6 @@ export default async function DashboardPage() {
       wsUserId ? getUserAppeals(wsUserId) : Promise.resolve([]),
     ]);
 
-  // Собираем все уникальные ID транзакций из обжалований пользователя
-  const allAppealTxIds = new Set<string>();
-  for (const appeal of userAppeals) {
-    if (!appeal.appeal_transaction_ids) continue;
-    for (const id of appeal.appeal_transaction_ids) allAppealTxIds.add(id);
-  }
-
-  // Один запрос — получаем event_date по всем ID разом
-  const txDateMap = new Map<string, string>();
-  if (allAppealTxIds.size > 0 && wsUserId) {
-    const { createSupabaseServerClient } = await import("@/config/supabase");
-    const supabase = await createSupabaseServerClient();
-    const { data: txRows } = await supabase
-      .from('gamification_transactions')
-      .select('id, event_date, event_type')
-      .in('id', Array.from(allAppealTxIds));
-    const DATE_MINUS_ONE = new Set(['red_day', 'wrong_status_report']);
-    for (const row of txRows ?? []) {
-      // Для ws-событий event_date сдвинут +1 — отображаем «пользовательский» день
-      const base = row.event_date as string;
-      if (DATE_MINUS_ONE.has(row.event_type as string)) {
-        const d = new Date(base + 'T00:00:00Z');
-        d.setUTCDate(d.getUTCDate() - 1);
-        txDateMap.set(row.id as string, d.toISOString().slice(0, 10));
-      } else {
-        txDateMap.set(row.id as string, base);
-      }
-    }
-  }
-
   // Собираем Map обжалований по дате: берём самое новое, если на день несколько обжалований
   const appealsByDate = new Map<string, DayAppealInfo>();
   function putAppeal(date: string, appeal: typeof userAppeals[number]) {
@@ -172,17 +142,7 @@ export default async function DashboardPage() {
     }
   }
   for (const appeal of userAppeals) {
-    // Из явно выбранных дней
-    if (appeal.appeal_dates) {
-      for (const date of appeal.appeal_dates) putAppeal(date, appeal);
-    }
-    // Из транзакций (их «пользовательская» дата)
-    if (appeal.appeal_transaction_ids) {
-      for (const txId of appeal.appeal_transaction_ids) {
-        const d = txDateMap.get(txId);
-        if (d) putAppeal(d, appeal);
-      }
-    }
+    for (const date of appeal.appeal_dates ?? []) putAppeal(date, appeal);
   }
 
   // Собираем Map статусов для быстрого доступа

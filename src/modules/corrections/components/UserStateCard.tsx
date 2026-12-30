@@ -40,13 +40,13 @@ export function UserStateCard({ detail }: UserStateCardProps) {
           icon={Flame}
           label="Стрик WS"
           value={<span className="text-[16px] font-bold">{ws_streak.current ?? 0}</span>}
-          hint={ws_streak.start_date ? `с ${ws_streak.start_date}` : null}
+          hint={`Циклов ${ws_streak.completed_cycles} · рекорд ${ws_streak.longest ?? 0}${ws_streak.start_date ? ` · с ${ws_streak.start_date}` : ''}`}
         />
         <Metric
           icon={Zap}
           label="Стрик Revit"
           value={<span className="text-[16px] font-bold">{revit_streak.current ?? 0}</span>}
-          hint={revit_streak.start_date ? `с ${revit_streak.start_date}` : null}
+          hint={`Циклов ${revit_streak.completed_cycles} · рекорд ${revit_streak.best ?? 0}${revit_streak.start_date ? ` · с ${revit_streak.start_date}` : ''}`}
         />
         <Metric
           icon={Medal}
@@ -68,7 +68,7 @@ export function UserStateCard({ detail }: UserStateCardProps) {
         >
           <AlertTriangle size={14} />
           Баланс {balance.current} ≠ сумма транзакций {balance.transaction_sum} (дельта {balance.delta > 0 ? '+' : ''}
-          {balance.delta}). Корректировка это расхождение не трогает.
+          {balance.delta}). Для разбора откройте «Сверка».
         </div>
       ) : null}
 

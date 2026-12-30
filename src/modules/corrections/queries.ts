@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { fetchAll } from '@/lib/fetch-all'
+
 import { createSupabaseAdminClient } from '@/config/supabase'
 
 import type {
@@ -12,9 +14,9 @@ import type {
   CorrectionUserRow,
 } from './types'
 
-// Белый список типов для ручного создания — зеркало fn_correction_is_addable_event.
+// Статусы дней, запуски и щиты меняются через календарь.
 const ADDABLE_EVENT_TYPES: ReadonlySet<string> = new Set([
-  'red_day','green_day','wrong_status_report','task_dynamics_violation','section_red',
+  'wrong_status_report','task_dynamics_violation','section_red',
   'master_planner','master_planner_l2',
   'master_planner_revoked','master_planner_l2_revoked',
   'master_planner_reset','master_planner_l2_reset',
@@ -24,7 +26,7 @@ const ADDABLE_EVENT_TYPES: ReadonlySet<string> = new Set([
   'deadline_ok_l3','deadline_revoked_l3',
   'team_contest_top1_bonus','ws_team_contest_top1_bonus',
   'ws_dept_contest_top1_bonus','revit_team_contest_top1_bonus',
-  'revit_using_plugins','streak_shield_used','balance_correction',
+  'balance_correction',
 ])
 
 function sourceForEventType(key: string): AvailableEventType['source'] {
@@ -69,15 +71,12 @@ function addDaysIso(iso: string, delta: number): string {
 export async function getCorrectionUsers(): Promise<CorrectionUserRow[]> {
   const supabase = createSupabaseAdminClient()
 
-  const { data, error } = await supabase
-    .from('view_correction_users')
-    .select('*')
-    .order('last_name', { ascending: true, nullsFirst: false })
-    .range(0, 4999)
+  const data = await fetchAll(
+    () => supabase.from('view_correction_users').select('*').order('id'),
+    100,
+  )
 
-  if (error) throw new Error(error.message)
-
-  return (data ?? []).map((u): CorrectionUserRow => ({
+  return data.map((u): CorrectionUserRow => ({
     id: u.id as string,
     email: u.email as string,
     first_name: (u.first_name as string | null) ?? null,
@@ -144,7 +143,11 @@ export async function getCorrectionUserDetail(userId: string): Promise<Correctio
   }
 
   const today = await getMinskToday(supabase)
-  const fromDay = CALENDAR_START
+  const { data: employee, error: employeeError } = await supabase.from('ws_users')
+    .select('created_at').eq('id', userId).single()
+  if (employeeError) throw new Error(employeeError.message)
+  const joined = new Date(Date.parse(employee.created_at) + 3 * 3600000).toISOString().slice(0, 10)
+  const fromDay = joined > CALENDAR_START ? joined : CALENDAR_START
 
   const [
     wsStreakRes,
@@ -153,8 +156,8 @@ export async function getCorrectionUserDetail(userId: string): Promise<Correctio
     absencesRes,
     launchesRes,
     shieldsRes,
-    txsRes,
-    correctionsRes,
+    transactions,
+    journal,
     topCountWsRes,
     topCountRevitRes,
     eventTypesRes,
@@ -195,32 +198,23 @@ export async function getCorrectionUserDetail(userId: string): Promise<Correctio
       .eq('user_id', userId)
       .gte('protected_date', fromDay)
       .lte('protected_date', today),
-    supabase
-      .from('view_user_transactions')
-      .select('transaction_id, event_date, event_type, source, coins, description, details, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(100),
-    supabase
-      .from('admin_corrections')
-      .select('*')
-      .eq('target_user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(30),
+    fetchAll<CorrectionTransaction>(() => supabase.from('view_correction_transactions')
+      .select('*').eq('user_id', userId)
+      .order('created_at', { ascending: false }).order('transaction_id', { ascending: false })),
+    fetchAll<Record<string, unknown>>(() => supabase.from('admin_corrections')
+      .select('id,correction_type,status,admin_user_id,target_user_id,reason,input_payload,preview_snapshot,executed_steps,created_event_ids,created_transaction_ids,error_message,created_at,started_at,finished_at,updated_at,appeal_id,undone_by,admin:ws_users!admin_corrections_admin_user_id_fkey(first_name,last_name)')
+      .eq('target_user_id', userId).order('created_at', { ascending: false }).order('id', { ascending: false })),
     supabase.from('view_top_pers_ws').select('*', { count: 'exact', head: true }),
     supabase.from('view_top_pers_revit').select('*', { count: 'exact', head: true }),
     supabase
       .from('gamification_event_types')
       .select('key, name, coins, is_active')
-      .eq('is_active', true)
+      .or('is_active.eq.true,key.eq.balance_correction')
       .order('coins', { ascending: false }),
-    supabase
-      .from('feedback')
-      .select('id, created_at, status, description, appeal_task_url, appeal_dates, appeal_transaction_ids, appeal_total_coins, image_urls, review_comment, reviewed_at')
-      .eq('type', 'appeal')
-      .eq('ws_user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(50),
+    fetchAll(() => supabase.from('feedback')
+      .select('id, created_at, status, description, appeal_task_url, appeal_dates, appeal_transaction_ids, appeal_total_coins, appeal_snapshot, image_urls, review_comment, reviewed_at')
+      .eq('type', 'appeal').eq('ws_user_id', userId)
+      .order('created_at', { ascending: false }).order('id', { ascending: false })),
   ])
 
   if (wsStreakRes.error) throw new Error(wsStreakRes.error.message)
@@ -229,18 +223,14 @@ export async function getCorrectionUserDetail(userId: string): Promise<Correctio
   if (absencesRes.error) throw new Error(absencesRes.error.message)
   if (launchesRes.error) throw new Error(launchesRes.error.message)
   if (shieldsRes.error) throw new Error(shieldsRes.error.message)
-  if (txsRes.error) throw new Error(txsRes.error.message)
-  if (correctionsRes.error) throw new Error(correctionsRes.error.message)
+  if (eventTypesRes.error) throw new Error(eventTypesRes.error.message)
+  if (topCountWsRes.error) throw new Error(topCountWsRes.error.message)
+  if (topCountRevitRes.error) throw new Error(topCountRevitRes.error.message)
 
-  // Монет за green_day берём из транзакций пользователя. У ws-событий event_date
-  // сдвинут +1 триггером trg_fix_ws_event_date — для совпадения с рабочим днём
-  // в календаре вычитаем 1 день (ranking_date во view_user_transactions нет).
   const greenDayCoinsByDate = new Map<string, number>()
-  for (const tx of txsRes.data ?? []) {
+  for (const tx of transactions) {
     if (!['green_day', 'streak_daily_bonus'].includes(tx.event_type) || tx.source !== 'ws') continue
-    const eventDate = tx.event_date as string | null
-    if (!eventDate) continue
-    const workDay = addDaysIso(eventDate, -1)
+    const workDay = tx.work_date
     greenDayCoinsByDate.set(workDay, (greenDayCoinsByDate.get(workDay) ?? 0) + (tx.coins as number))
   }
 
@@ -258,51 +248,16 @@ export async function getCorrectionUserDetail(userId: string): Promise<Correctio
     greenDayCoins: greenDayCoinsByDate,
   })
 
-  const transactions: CorrectionTransaction[] = (txsRes.data ?? []).map((row) => ({
-    transaction_id: row.transaction_id as string,
-    event_date: row.event_date as string,
-    event_type: row.event_type as string,
-    source: row.source as string,
-    coins: row.coins as number,
-    description: (row.description as string | null) ?? null,
-    details: toRecord(row.details),
-    created_at: row.created_at as string,
-  }))
-
-  const corrections: AdminCorrectionRow[] = (correctionsRes.data ?? []).map(mapAdminCorrection)
-
-  // Собираем все уникальные ID транзакций из обжалований и обогащаем одним запросом
-  const allTxIds = new Set<string>()
-  for (const row of appealsRes.data ?? []) {
-    const ids = row.appeal_transaction_ids as string[] | null
-    if (ids) for (const id of ids) allTxIds.add(id)
-  }
-
-  const txDetailsMap = new Map<string, { event_date: string; coins: number; description: string }>()
-  if (allTxIds.size > 0) {
-    const { data: txsData } = await supabase
-      .from('view_user_transactions')
-      .select('transaction_id, event_date, coins, description, event_type')
-      .in('transaction_id', Array.from(allTxIds))
-    for (const t of txsData ?? []) {
-      const rawDesc = (t.description as string | null) ?? null
-      txDetailsMap.set(t.transaction_id as string, {
-        event_date: t.event_date as string,
-        coins: t.coins as number,
-        description: rawDesc && rawDesc.trim().length > 0 ? rawDesc.trim() : (t.event_type as string),
-      })
-    }
-  }
-
-  const appeals: CorrectionUserAppeal[] = (appealsRes.data ?? []).map((row) => {
+  const corrections = journal.map(mapAdminCorrection)
+  const byId = new Map(transactions.map(tx => [tx.transaction_id, tx]))
+  const appeals: CorrectionUserAppeal[] = appealsRes.map(row => {
     const txIds = (row.appeal_transaction_ids as string[] | null) ?? []
-    const transactions = txIds
-      .map((id) => {
-        const det = txDetailsMap.get(id)
-        if (!det) return null
-        return { id, event_date: det.event_date, coins: det.coins, description: det.description }
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null)
+    const snapshot = Array.isArray(row.appeal_snapshot) ? row.appeal_snapshot : []
+    const transactions = snapshot.length ? snapshot : txIds.map(id => {
+      const t = byId.get(id)
+      return { id, event_date: t?.work_date ?? '', coins: t?.coins ?? 0,
+        description: t?.description ?? t?.event_name ?? 'Операция недоступна' }
+    })
     return {
       id: row.id as string,
       created_at: row.created_at as string,
@@ -319,6 +274,8 @@ export async function getCorrectionUserDetail(userId: string): Promise<Correctio
   })
 
   return {
+    today,
+    firstDay: fromDay,
     user,
     balance: {
       current: user.total_coins,
@@ -412,7 +369,7 @@ function buildCalendar({ fromDay, today, statuses, absences, launches, shields, 
   for (const a of absences) {
     const day = days.get(a.absence_date)
     if (!day) continue
-    if (day.status === 'neutral' || day.status === 'red') {
+    if (day.status === 'neutral') {
       day.status = 'absent'
       day.absence_type = a.absence_type
       day.label = absenceLabel(a.absence_type)
@@ -460,6 +417,9 @@ function mapAdminCorrection(row: Record<string, unknown>): AdminCorrectionRow {
   const executedRaw = row.executed_steps
   return {
     id: row.id as string,
+    admin_name: [toRecord(row.admin).last_name, toRecord(row.admin).first_name].filter(Boolean).join(' ') || 'Не указан',
+    appeal_id: (row.appeal_id as string | null) ?? null,
+    undone_by: (row.undone_by as string | null) ?? null,
     correction_type: row.correction_type as AdminCorrectionRow['correction_type'],
     status: row.status as AdminCorrectionRow['status'],
     admin_user_id: (row.admin_user_id as string | null) ?? null,

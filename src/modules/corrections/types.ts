@@ -4,14 +4,17 @@ import { z } from 'zod'
 // Типы корректировок и статусов журнала
 // ============================================================
 
-export const correctionTypeValues = ['fix_ws_day', 'fix_revit_day', 'delete_transaction', 'add_transaction'] as const
+export const correctionTypeValues = ['fix_ws_day', 'fix_revit_day', 'delete_transaction', 'add_transaction', 'edit_transaction', 'reconcile_balance', 'undo_correction'] as const
 
 export type CorrectionType = (typeof correctionTypeValues)[number]
 
 export const correctionTypeLabels: Record<CorrectionType, string> = {
   fix_ws_day: 'Исправить WS-день',
   fix_revit_day: 'Исправить Revit-день',
-  delete_transaction: 'Удалить транзакцию',
+  delete_transaction: 'Отменить транзакцию',
+  edit_transaction: 'Изменить транзакцию',
+  reconcile_balance: 'Сверить баланс',
+  undo_correction: 'Отменить корректировку',
   add_transaction: 'Добавить транзакцию',
 }
 
@@ -47,58 +50,78 @@ export interface CorrectionLog {
   scenario: CorrectionType
   steps: CorrectionStep[]
   error?: string
+  ticket?: PreviewTicket
+  warning?: string
 }
 
 // ============================================================
 // Zod-схемы входных параметров (discriminatedUnion)
 // ============================================================
 
-const absenceTypeSchema = z.enum(['vacation', 'sick_leave', 'sick_day', 'day_off'])
-
-export const fixWsDaySchema = z.object({
-  correctionType: z.literal('fix_ws_day'),
+const dateSchema = z.string().date('Укажите корректную дату').min(10)
+const daysSchema = z.array(dateSchema).min(1).refine(
+  days => new Set(days).size === days.length, 'Даты не должны повторяться',
+)
+const amountSchema = z.number().int('Введите целое число').min(-2147483647).max(2147483647)
+const base = z.object({
   targetUserId: z.string().uuid(),
-  dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1),
-  mode: z.enum(['green', 'absent', 'red']),
-  // Для mode='absent' тип должен быть задан — проверяется в action.
-  absenceType: absenceTypeSchema.nullable(),
-  reason: z.string().trim().min(3).max(1000),
+  reason: z.string().trim().min(3, 'Укажите причину (минимум 3 символа)').max(1000),
+  appealId: z.string().uuid().optional(),
 })
 
-export const fixRevitDaySchema = z.object({
+export const fixWsDaySchema = base.extend({
+  correctionType: z.literal('fix_ws_day'),
+  dates: daysSchema,
+  mode: z.enum(['green', 'absent', 'red']),
+  absenceType: z.enum(['vacation', 'sick_leave', 'sick_day', 'day_off']).nullable(),
+})
+
+export const fixRevitDaySchema = base.extend({
   correctionType: z.literal('fix_revit_day'),
-  targetUserId: z.string().uuid(),
-  dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1),
+  dates: daysSchema,
   mode: z.enum(['add', 'remove']),
   pluginName: z.string().trim().min(1).max(100).nullable(),
-  reason: z.string().trim().min(3).max(1000),
 })
 
-export const deleteTransactionSchema = z.object({
+export const deleteTransactionSchema = base.extend({
   correctionType: z.literal('delete_transaction'),
-  targetUserId: z.string().uuid(),
   transactionId: z.string().uuid(),
-  reason: z.string().trim().min(3).max(1000),
+  expectedCoins: amountSchema,
 })
 
-export const addTransactionSchema = z.object({
+export const addTransactionSchema = base.extend({
   correctionType: z.literal('add_transaction'),
-  targetUserId: z.string().uuid(),
   eventType: z.string().min(1).max(100),
-  eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  coinsOverride: z.number().int().nullable(),
+  relatedId: z.string().uuid().optional(),
+  eventDate: dateSchema,
+  coinsOverride: amountSchema.nullable(),
   description: z.string().trim().max(500).nullable(),
-  reason: z.string().trim().min(3).max(1000),
+})
+
+export const editTransactionSchema = deleteTransactionSchema.extend({
+  correctionType: z.literal('edit_transaction'),
+  eventDate: dateSchema,
+  coinsOverride: amountSchema,
+  description: z.string().trim().max(500).nullable(),
 })
 
 export const correctionInputSchema = z.discriminatedUnion('correctionType', [
-  fixWsDaySchema,
-  fixRevitDaySchema,
-  deleteTransactionSchema,
-  addTransactionSchema,
-])
+  fixWsDaySchema, fixRevitDaySchema, deleteTransactionSchema, addTransactionSchema, editTransactionSchema,
+  base.extend({ correctionType: z.literal('reconcile_balance'), mode: z.enum(['history', 'balance', 'explain']) }),
+  base.extend({ correctionType: z.literal('undo_correction'), correctionId: z.string().uuid() }),
+]).superRefine((input, ctx) => {
+  if (input.correctionType === 'fix_ws_day' && (input.mode === 'absent') !== Boolean(input.absenceType)) {
+    ctx.addIssue({ code: 'custom', message: 'Укажите тип отсутствия только для отсутствующего дня' })
+  }
+})
 
 export type CorrectionInput = z.infer<typeof correctionInputSchema>
+export interface PreviewTicket {
+  id: string
+  expires: number
+  revision: string
+  signature: string
+}
 
 // ============================================================
 // Доменные типы для UI (чтение)
@@ -135,6 +158,14 @@ export interface CorrectionCalendarDay {
 }
 
 export interface CorrectionTransaction {
+  event_name: string
+  work_date: string
+  ranking_date: string
+  byn_amount: number | null
+  is_manual: boolean
+  editable: boolean
+  cancelled: boolean
+  order_id: string | null
   transaction_id: string
   event_date: string
   event_type: string
@@ -146,6 +177,9 @@ export interface CorrectionTransaction {
 }
 
 export interface AdminCorrectionRow {
+  admin_name: string
+  undone_by: string | null
+  appeal_id: string | null
   id: string
   correction_type: CorrectionType
   status: CorrectionStatus
@@ -194,6 +228,8 @@ export interface CorrectionUserAppeal {
 }
 
 export interface CorrectionUserDetail {
+  today: string
+  firstDay: string
   user: CorrectionUserRow
   balance: {
     current: number

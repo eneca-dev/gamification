@@ -424,7 +424,11 @@ async function _getUserTransactions(
       source: row.source as string,
       event_date: row.event_date as string,
       coins: row.coins as number,
-      description: enriched.description,
+      description: details?.correction_cancelled === true
+        ? `Отменено · ${enriched.description}`
+        : typeof details?.description === 'string' && details.description.trim()
+          ? details.description
+          : enriched.description,
       details,
       created_at: row.created_at as string,
       subItems: enriched.subItems,

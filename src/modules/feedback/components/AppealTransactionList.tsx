@@ -40,24 +40,10 @@ function getSourceConfig(source: string): SourceConfig {
 const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 
-// WS-события хранятся с event_date = рабочий день + 1 (trg_fix_ws_event_date)
-const DATE_MINUS_ONE_TYPES = new Set(['red_day', 'wrong_status_report'])
-
+// Дата уже приведена к рабочему дню в представлении.
 function displayDate(tx: AppealTransaction): string {
   const d = new Date(tx.event_date + 'T00:00:00')
-  if (DATE_MINUS_ONE_TYPES.has(tx.event_type)) {
-    d.setDate(d.getDate() - 1)
-  }
   return `${d.getDate()} ${MONTHS[d.getMonth()]} (${WEEKDAYS_SHORT[d.getDay()]}.)`
-}
-
-function groupKey(tx: AppealTransaction): string {
-  // Группа — реальная «пользовательская» дата (с учётом сдвига)
-  const d = new Date(tx.event_date + 'T00:00:00')
-  if (DATE_MINUS_ONE_TYPES.has(tx.event_type)) {
-    d.setDate(d.getDate() - 1)
-  }
-  return d.toISOString().slice(0, 10)
 }
 
 interface Group {
@@ -70,7 +56,7 @@ export function AppealTransactionList({ transactions, selected, onToggle, covere
   const groups = useMemo<Group[]>(() => {
     const byDate = new Map<string, AppealTransaction[]>()
     for (const tx of transactions) {
-      const key = groupKey(tx)
+      const key = tx.event_date
       const list = byDate.get(key) ?? []
       list.push(tx)
       byDate.set(key, list)

@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { fetchAll } from '@/lib/fetch-all'
 
 import { createSupabaseAdminClient } from '@/config/supabase'
 
@@ -169,27 +170,19 @@ export const getAppealCalendar = cache(async function getAppealCalendar(
       .gte('date', fromDay)
       .lte('date', today)
       .order('date', { ascending: true }),
-    // event_date у ws-событий сдвинут +1 — захватываем диапазон с +1 с обеих сторон
-    supabase
-      .from('gamification_transactions')
-      .select('event_date, coins')
+    fetchAll(() => supabase.from('view_correction_transactions')
+      .select('transaction_id, work_date, coins')
       .eq('user_id', wsUserId)
-      .gte('event_date', fromDay)
-      .lte('event_date', addDaysIso(today, 1))
-      .lt('coins', 0),
+      .gte('work_date', fromDay)
+      .lte('work_date', today)
+      .lt('coins', 0).order('transaction_id')),
   ])
 
+  if (statusesRes.error) throw new Error(statusesRes.error.message)
   const negByWorkDay = new Map<string, number>()
-  for (const tx of txsRes.data ?? []) {
-    const eventDate = tx.event_date as string
-    const coins = tx.coins as number
-    // Для ws-событий работаем в терминах рабочего дня (event_date - 1).
-    // Пользователь выбирает рабочий день, в котором произошло списание.
-    const workDay = addDaysIso(eventDate, -1)
-    const current = (negByWorkDay.get(eventDate) ?? 0) + (negByWorkDay.get(workDay) ?? 0)
-    // Пишем сумму по обоим — финальный клиент решит по дате
-    void current
-    negByWorkDay.set(workDay, (negByWorkDay.get(workDay) ?? 0) + coins)
+  for (const tx of txsRes) {
+    const workDay = tx.work_date as string
+    negByWorkDay.set(workDay, (negByWorkDay.get(workDay) ?? 0) + (tx.coins as number))
   }
 
   const byDate = new Map<string, AppealCalendarDay>()
@@ -234,15 +227,15 @@ export const getAppealTransactions = cache(async function getAppealTransactions(
   const from = addDaysIso(today, -APPEAL_TX_WINDOW_DAYS)
 
   const { data, error } = await supabase
-    .from('view_user_transactions')
-    .select('transaction_id, event_date, event_type, source, coins, description')
+    .from('view_correction_transactions')
+    .select('transaction_id, event_date:work_date, event_type, source, coins, description')
     .eq('user_id', wsUserId)
-    .gte('event_date', from)
-    .order('event_date', { ascending: false })
+    .gte('work_date', from)
+    .order('work_date', { ascending: false })
     .order('transaction_id', { ascending: false })
     .limit(APPEAL_TX_LIMIT)
 
-  if (error || !data) return []
+  if (error) throw new Error(error.message)
 
   return data.map((row): AppealTransaction => {
     const eventType = row.event_type as string
@@ -259,19 +252,44 @@ export const getAppealTransactions = cache(async function getAppealTransactions(
   })
 })
 
-// Главной нужны только эти шесть полей из 23 — остальное не тянем.
+// Снимок сохраняет дату обращения даже после переноса или удаления операции.
 export const getUserAppeals = cache(async function getUserAppeals(
   wsUserId: string
 ): Promise<UserAppealSummary[]> {
   const supabase = createSupabaseAdminClient()
   const { data, error } = await supabase
     .from('feedback')
-    .select('status, description, review_comment, created_at, appeal_dates, appeal_transaction_ids')
+    .select('status, description, review_comment, created_at, appeal_dates, appeal_transaction_ids, appeal_snapshot')
     .eq('type', 'appeal')
     .eq('ws_user_id', wsUserId)
     .order('created_at', { ascending: false })
     .limit(USER_APPEALS_LIMIT)
 
   if (error || !data) return []
-  return data as UserAppealSummary[]
+  const ids = new Set<string>()
+  for (const appeal of data) {
+    if (!Array.isArray(appeal.appeal_snapshot)) {
+      for (const id of appeal.appeal_transaction_ids ?? []) ids.add(id)
+    }
+  }
+  const dates = new Map<string, string>()
+  const legacyIds = [...ids]
+  for (let i = 0; i < legacyIds.length; i += 100) {
+    const { data: rows, error: txError } = await supabase.from('view_correction_transactions')
+      .select('transaction_id,work_date').eq('user_id', wsUserId).in('transaction_id', legacyIds.slice(i, i + 100))
+    if (txError) throw new Error(txError.message)
+    for (const t of rows) dates.set(t.transaction_id, t.work_date)
+  }
+  return data.map(({ appeal_snapshot: snapshot, ...appeal }) => {
+    const workDays = new Set<string>(appeal.appeal_dates ?? [])
+    if (Array.isArray(snapshot)) {
+      for (const t of snapshot) if (typeof t?.event_date === 'string') workDays.add(t.event_date)
+    } else {
+      for (const id of appeal.appeal_transaction_ids ?? []) {
+        const date = dates.get(id)
+        if (date) workDays.add(date)
+      }
+    }
+    return { ...appeal, appeal_dates: [...workDays] } as UserAppealSummary
+  })
 })

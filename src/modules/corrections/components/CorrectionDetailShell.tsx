@@ -1,412 +1,189 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { History, ClipboardList, RefreshCw, ArrowLeft } from 'lucide-react'
+import { ArrowLeft, RefreshCw } from 'lucide-react'
 
-import {
-  applyCorrection,
-  getCorrectionUserDetailAction,
-  previewCorrection,
-  correctionStatusLabels,
-  correctionTypeLabels,
-} from '@/modules/corrections/index.client'
-
-import type {
-  AdminCorrectionRow,
-  CorrectionInput,
-  CorrectionLog,
-  CorrectionTransaction,
-  CorrectionUserAppeal,
-  CorrectionUserDetail,
-} from '../types'
-
-type UiScenario = 'fix_ws_day' | 'fix_revit_day' | 'transactions'
-type TxMode = 'add' | 'remove'
+import { Button } from '@/components/Button'
+import { applyCorrection, getCorrectionUserDetailAction, previewCorrection } from '../actions'
+import { editDraft, fromAppeal, newDraft, parseDraft } from '../draft'
+import { correctionStatusLabels, correctionTypeLabels } from '../types'
+import type { Draft } from '../draft'
+import type { CorrectionLog, CorrectionType, CorrectionUserDetail } from '../types'
 
 import { UserStateCard } from './UserStateCard'
 import { RedDayCalendar } from './RedDayCalendar'
 import { CorrectionForm } from './CorrectionForm'
 import { CorrectionTerminal } from './CorrectionTerminal'
 import { UserAppealsCard } from './UserAppealsCard'
+import { TransactionHistory } from './TransactionHistory'
 
-interface CorrectionDetailShellProps {
-  initialDetail: CorrectionUserDetail
+interface Props { initialDetail: CorrectionUserDetail }
+
+export function CorrectionDetailShell({ initialDetail }: Props) {
+  const params = useSearchParams()
+  const appeal = params.get('from') === 'appeal' ? params.get('appealId') : null
+  return <Editor key={initialDetail.user.id + (appeal ?? '')} initialDetail={initialDetail} highlight={appeal} />
 }
 
-export function CorrectionDetailShell({ initialDetail }: CorrectionDetailShellProps) {
-  const [detail, setDetail] = useState<CorrectionUserDetail>(initialDetail)
-
-  const [scenario, setScenario] = useState<UiScenario>('fix_ws_day')
-  const [txMode, setTxMode] = useState<TxMode>('add')
-  const [selectedDates, setSelectedDates] = useState<Set<string>>(new Set())
-  const [wsMode, setWsMode] = useState<'green' | 'absent' | 'red'>('green')
-  const [wsAbsenceType, setWsAbsenceType] = useState<'vacation' | 'sick_leave' | 'sick_day' | 'day_off'>('day_off')
-  const [revitMode, setRevitMode] = useState<'add' | 'remove'>('add')
-  const [revitPluginName, setRevitPluginName] = useState('')
-  const [selectedTransactionId, setSelectedTransactionId] = useState('')
-  // add_transaction
-  const [addEventType, setAddEventType] = useState('')
-  const [addEventDate, setAddEventDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [addCoinsOverride, setAddCoinsOverride] = useState('') // пусто = по умолчанию
-  const [addDescription, setAddDescription] = useState('')
-  const [reason, setReason] = useState('')
-
+function Editor({ initialDetail, highlight }: Props & { highlight: string | null }) {
+  const [detail, setDetail] = useState(initialDetail)
+  const [draft, setDraft] = useState(() => fromAppeal(initialDetail, initialDetail.appeals.find(a => a.id === highlight)))
   const [log, setLog] = useState<CorrectionLog | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [mode, setMode] = useState<'preview' | 'apply' | 'idle'>('idle')
-  const [isPending, startTransition] = useTransition()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const locked = useRef(false)
+  const form = useRef<HTMLDivElement>(null)
+  const parsed = parseDraft(draft, detail)
 
-  const input = useMemo<CorrectionInput | null>(() => {
-    const trimmedReason = reason.trim()
-    if (trimmedReason.length < 3) return null
-    if (scenario === 'fix_ws_day') {
-      if (selectedDates.size === 0) return null
-      return {
-        correctionType: 'fix_ws_day',
-        targetUserId: detail.user.id,
-        dates: [...selectedDates],
-        mode: wsMode,
-        absenceType: wsMode === 'absent' ? wsAbsenceType : null,
-        reason: trimmedReason,
-      }
+  function update(next: Draft, focus = false) {
+    if (locked.current) return
+    setLog(null)
+    setError('')
+    setDraft(next)
+    if (focus) {
+      form.current?.focus({ preventScroll: true })
+      form.current?.scrollIntoView({ block: 'nearest' })
     }
-    if (scenario === 'fix_revit_day') {
-      if (selectedDates.size === 0) return null
-      return {
-        correctionType: 'fix_revit_day',
-        targetUserId: detail.user.id,
-        dates: [...selectedDates],
-        mode: revitMode,
-        pluginName: revitMode === 'add' ? (revitPluginName.trim() || null) : null,
-        reason: trimmedReason,
-      }
-    }
-    // scenario === 'transactions'
-    if (txMode === 'remove') {
-      if (!selectedTransactionId) return null
-      return {
-        correctionType: 'delete_transaction',
-        targetUserId: detail.user.id,
-        transactionId: selectedTransactionId,
-        reason: trimmedReason,
-      }
-    }
-    // txMode === 'add'
-    if (!addEventType || !addEventDate) return null
-    const coinsNum = addCoinsOverride.trim() === '' ? null : Number(addCoinsOverride)
-    if (coinsNum !== null && Number.isNaN(coinsNum)) return null
-    return {
-      correctionType: 'add_transaction',
-      targetUserId: detail.user.id,
-      eventType: addEventType,
-      eventDate: addEventDate,
-      coinsOverride: coinsNum,
-      description: addDescription.trim() || null,
-      reason: trimmedReason,
-    }
-  }, [
-    detail.user.id,
-    scenario,
-    txMode,
-    selectedDates,
-    wsMode,
-    wsAbsenceType,
-    revitMode,
-    revitPluginName,
-    selectedTransactionId,
-    addEventType,
-    addEventDate,
-    addCoinsOverride,
-    addDescription,
-    reason,
-  ])
-
-  const refreshDetail = async () => {
-    const result = await getCorrectionUserDetailAction(detail.user.id)
-    if (result.success) setDetail(result.data)
   }
 
-  const handlePreview = () => {
-    if (!input) return
-    setError(null)
-    setLog(null)
-    setMode('preview')
-    startTransition(async () => {
-      const result = await previewCorrection(input)
-      if (result.success) setLog(result.data)
-      else setError(result.error)
-      setMode('idle')
-    })
+  function linked(next: Draft): Draft {
+    return draft.appealId ? { ...next, appealId: draft.appealId, reason: draft.reason } : next
   }
 
-  const handleApply = () => {
-    if (!input) return
-    setError(null)
+  function select(kind: CorrectionType) {
+    const next = newDraft(detail, kind)
+    if (draft.kind.startsWith('fix_') && kind.startsWith('fix_')) next.dates = draft.dates
+    update(linked(next))
+  }
+
+  async function refresh(preserveResult = false) {
+    if (!preserveResult) {
+      if (locked.current) return
+      setBusy(true)
+      locked.current = true
+      setLog(null)
+      setError('')
+    }
+    try {
+      const result = await getCorrectionUserDetailAction(detail.user.id)
+      if (!result.success) throw new Error(result.error)
+      setDetail(result.data)
+      setDraft(newDraft(result.data))
+    } catch {
+      setError('Не удалось перечитать карточку. Обновите её перед следующей операцией.')
+    } finally {
+      if (!preserveResult) {
+        setBusy(false)
+        locked.current = false
+      }
+    }
+  }
+
+  async function submit(apply: boolean) {
+    if (locked.current || !parsed.success || (apply && !log?.ticket)) return
+    locked.current = true
+    setBusy(true)
     setLog(null)
-    setMode('apply')
-    startTransition(async () => {
-      const result = await applyCorrection(input)
-      if (result.success) {
-        setLog(result.data)
-        await refreshDetail()
-      } else {
+    setError('')
+    try {
+      const result = apply
+        ? await applyCorrection(parsed.data, log?.ticket)
+        : await previewCorrection(parsed.data)
+      if (!result.success) {
         setError(result.error)
+        return
       }
-      setMode('idle')
-    })
-  }
-
-  const canSubmit = input !== null && !isPending
-
-  const handleToggleDate = (date: string) => {
-    setSelectedDates((prev) => {
-      const next = new Set(prev)
-      if (next.has(date)) next.delete(date)
-      else next.add(date)
-      return next
-    })
-  }
-
-  const searchParams = useSearchParams()
-  const highlightAppealId = searchParams.get('from') === 'appeal'
-    ? searchParams.get('appealId')
-    : null
-
-  // Если пришли из обжалования — предзаполняем сценарий fix_ws_day
-  useEffect(() => {
-    if (!highlightAppealId) return
-    const appeal = detail.appeals.find((a) => a.id === highlightAppealId)
-    if (!appeal || !appeal.dates || appeal.dates.length === 0) return
-    setScenario('fix_ws_day')
-    setSelectedDates(new Set(appeal.dates))
-    setWsMode('green')
-    const descr = appeal.description?.slice(0, 300) ?? ''
-    setReason(`Обжалование #${appeal.id.slice(0, 8)}: ${descr}`.trim())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highlightAppealId])
-
-  const handlePrefillFromAppeal = (appeal: CorrectionUserAppeal) => {
-    if (!appeal.dates || appeal.dates.length === 0) return
-    setScenario('fix_ws_day')
-    setSelectedDates(new Set(appeal.dates))
-    setWsMode('green')
-    const descr = appeal.description?.slice(0, 300) ?? ''
-    setReason(`Обжалование #${appeal.id.slice(0, 8)}: ${descr}`.trim())
+      setLog(result.data)
+      if (apply) {
+        setDraft(newDraft(detail))
+        await refresh(true)
+      }
+    } catch {
+      setError(apply ? 'Нет подтверждения от сервера. Сначала обновите карточку и проверьте журнал.' : 'Не удалось получить предпросмотр.')
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
   }
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <Link
-          href="/admin/corrections"
-          className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors"
-          style={{
-            background: 'var(--apex-surface)',
-            border: '1px solid var(--apex-border)',
-            color: 'var(--apex-text-secondary)',
-          }}
-        >
-          <ArrowLeft size={14} />
-          К списку пользователей
+      <div className="flex items-center justify-between gap-2">
+        <Link href="/admin/corrections" className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--apex-text-secondary)]">
+          <ArrowLeft size={14} /> К списку пользователей
         </Link>
-        <button
-          type="button"
-          onClick={() => void refreshDetail()}
-          className="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-lg"
-          style={{ background: 'var(--apex-surface)', color: 'var(--apex-text-muted)', border: '1px solid var(--apex-border)' }}
-          title="Обновить данные пользователя"
-        >
-          <RefreshCw size={12} /> обновить
-        </button>
+        <Button size="sm" disabled={busy} onClick={() => void refresh()}><RefreshCw size={13} /> Обновить</Button>
       </div>
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-        <div className="space-y-3 min-w-0">
-          <UserStateCard detail={detail} />
-          <UserAppealsCard
-            appeals={detail.appeals}
-            highlightAppealId={highlightAppealId}
-            onPrefillFromAppeal={handlePrefillFromAppeal}
+      <UserStateCard detail={detail} />
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+        <fieldset disabled={busy} className="min-w-0 space-y-3">
+          <UserAppealsCard appeals={detail.appeals} highlightAppealId={highlight}
+            onReviewed={() => void refresh()}
+            onPrefillFromAppeal={appeal => update(fromAppeal(detail, appeal), true)}
+            onTransaction={(appeal, id) => {
+              const tx = detail.transactions.find(row => row.transaction_id === id)
+              if (!tx) {
+                update(fromAppeal(detail, appeal), true)
+                setError('Исходная операция недоступна. Сумма на момент обращения сохранена в карточке.')
+                return
+              }
+              const next = tx.editable ? editDraft(detail, tx, false) : { ...newDraft(detail, 'add_transaction'), relatedId: id }
+              update({ ...next, appealId: appeal.id, reason: fromAppeal(detail, appeal).reason }, true)
+            }}
           />
-        <RedDayCalendar
-          days={detail.calendar}
-          selected={selectedDates}
-          onToggle={handleToggleDate}
-        />
-        <TransactionsBlock transactions={detail.transactions.slice(0, 10)} />
-        <HistoryBlock corrections={detail.corrections} onPickLog={setLog} />
-      </div>
-
-      <div className="space-y-3 min-w-0">
-        <CorrectionForm
-          scenario={scenario}
-          onScenarioChange={(v) => {
-            setScenario(v)
-            setLog(null)
-          }}
-          txMode={txMode}
-          onTxModeChange={(v) => {
-            setTxMode(v)
-            setLog(null)
-          }}
-          selectedDates={[...selectedDates]}
-          wsMode={wsMode}
-          onWsModeChange={setWsMode}
-          wsAbsenceType={wsAbsenceType}
-          onWsAbsenceTypeChange={setWsAbsenceType}
-          revitMode={revitMode}
-          onRevitModeChange={setRevitMode}
-          revitPluginName={revitPluginName}
-          onRevitPluginNameChange={setRevitPluginName}
-          transactions={detail.transactions}
-          selectedTransactionId={selectedTransactionId}
-          onSelectedTransactionIdChange={setSelectedTransactionId}
-          availableEventTypes={detail.availableEventTypes}
-          addEventType={addEventType}
-          onAddEventTypeChange={setAddEventType}
-          addEventDate={addEventDate}
-          onAddEventDateChange={setAddEventDate}
-          addCoinsOverride={addCoinsOverride}
-          onAddCoinsOverrideChange={setAddCoinsOverride}
-          addDescription={addDescription}
-          onAddDescriptionChange={setAddDescription}
-          reason={reason}
-          onReasonChange={setReason}
-          pending={isPending}
-          onPreview={handlePreview}
-          onApply={handleApply}
-          canSubmit={canSubmit}
-          input={input}
-        />
-
-        {error ? (
-          <div
-            className="rounded-xl p-3 text-[12px]"
-            style={{ background: 'var(--apex-error-bg)', color: 'var(--apex-danger)' }}
-          >
-            {error}
+          <RedDayCalendar days={detail.calendar} selected={new Set(draft.dates)} onToggle={date => {
+            const next = draft.kind.startsWith('fix_') ? draft : linked(newDraft(detail))
+            const dates = next.dates.includes(date) ? next.dates.filter(d => d !== date) : [...next.dates, date]
+            update({ ...next, dates })
+          }} />
+          <TransactionHistory transactions={detail.transactions} selected={draft.tx?.transaction_id}
+            onPick={(tx, cancel) => update(linked(editDraft(detail, tx, cancel)), true)}
+            onDay={(date, revit) => update(linked({ ...newDraft(detail, revit ? 'fix_revit_day' : 'fix_ws_day'), dates: [date], mode: '' }), true)}
+            onCompensate={tx => update(linked({ ...newDraft(detail, 'add_transaction'), relatedId: tx.transaction_id }), true)} />
+          <section className="rounded-2xl border border-[var(--apex-border)] bg-[var(--apex-surface)] p-4 text-xs text-[var(--apex-text)]">
+            <h3 className="mb-2 text-sm font-bold">Журнал корректировок · {detail.corrections.length}</h3>
+            {!detail.corrections.length && <p>Пока нет записей</p>}
+            {detail.corrections.map(c => (
+              <details key={c.id} className="border-t border-[var(--apex-border)] py-3">
+                <summary className="cursor-pointer leading-5">
+                  <strong>{correctionTypeLabels[c.correction_type]} · {c.undone_by ? 'Отменено' : correctionStatusLabels[c.status]}</strong>
+                  <span className="block text-[var(--apex-text-secondary)]">
+                    {new Date(c.created_at).toLocaleString('ru-RU', { timeZone: 'Europe/Minsk' })} · {c.admin_name}
+                  </span>
+                </summary>
+                <div className="mt-2 space-y-2 break-words">
+                  <p>{c.reason}</p>
+                  <p className="break-all text-[11px]">ID {c.id}</p>
+                  {c.appeal_id && <p>Обжалование #{c.appeal_id.slice(0, 8)}</p>}
+                  {typeof c.input_payload.transactionId === 'string' && <p className="break-all">Операция {c.input_payload.transactionId}</p>}
+                  {typeof c.input_payload.relatedId === 'string' && <p className="break-all">Компенсация за {c.input_payload.relatedId}</p>}
+                  {c.undone_by && <p className="break-all">Отменено корректировкой {c.undone_by}</p>}
+                  {c.created_transaction_ids.map(id => <p key={id} className="break-all">Создана операция {id}</p>)}
+                  {c.error_message && <p className="text-[var(--apex-danger)]">{c.error_message}</p>}
+                  {c.preview_snapshot.can_undo === true && !c.undone_by &&
+                    <Button size="sm" variant="danger" onClick={() => update({ ...newDraft(detail, 'undo_correction'), original: c }, true)}>
+                      Отменить корректировку
+                    </Button>}
+                  {c.executed_steps.length > 0 && <CorrectionTerminal pending={false} title="Сохранённые шаги"
+                    log={{ status: c.status === 'applied' ? 'ok' : 'error', steps: c.executed_steps, scenario: c.correction_type }} />}
+                </div>
+              </details>
+            ))}
+          </section>
+        </fieldset>
+        <div ref={form} tabIndex={-1} aria-label="Корректировка" className="min-w-0 space-y-3 outline-none xl:sticky xl:top-3 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto">
+          <CorrectionForm draft={draft} detail={detail} busy={busy} valid={parsed.success} confirmed={!!log?.ticket && parsed.success}
+            change={data => update({ ...draft, ...data })} select={select} reset={() => update(newDraft(detail))}
+            preview={() => void submit(false)} apply={() => void submit(true)} />
+          {error && <p role="alert" className="rounded-xl bg-[var(--apex-error-bg)] p-3 text-xs text-[var(--apex-danger)]">{error}</p>}
+          {log?.warning && <p role="alert" className="rounded-xl bg-[var(--apex-warning-bg)] p-3 text-xs">{log.warning}</p>}
+          <div aria-live="polite">
+            <CorrectionTerminal log={log} pending={busy} title={log?.status === 'ok' ? 'Результат' : 'Последствия'} />
           </div>
-        ) : null}
-
-        <CorrectionTerminal
-          log={log}
-          pending={isPending}
-          title={mode === 'apply' ? 'Применение' : mode === 'preview' ? 'Предпросмотр' : 'Терминал'}
-        />
         </div>
       </div>
     </div>
-  )
-}
-
-// -----------------------------------------------------------
-// Transactions block
-// -----------------------------------------------------------
-
-function TransactionsBlock({ transactions }: { transactions: CorrectionTransaction[] }) {
-  return (
-    <section
-      className="rounded-2xl p-4"
-      style={{ background: 'var(--apex-surface)', border: '1px solid var(--apex-border)' }}
-    >
-      <div className="flex items-center gap-2 mb-3">
-        <ClipboardList size={14} style={{ color: 'var(--apex-primary)' }} />
-        <h3 className="text-[14px] font-bold" style={{ color: 'var(--apex-text)' }}>
-          Последние операции
-        </h3>
-      </div>
-      {transactions.length === 0 ? (
-        <div className="text-[12px]" style={{ color: 'var(--apex-text-muted)' }}>
-          Пусто
-        </div>
-      ) : (
-        <ul className="space-y-1.5">
-          {transactions.map((tx) => (
-            <li
-              key={tx.transaction_id}
-              className="flex items-center justify-between gap-3 text-[12px] py-1.5"
-              style={{ borderBottom: '1px dashed var(--apex-border)' }}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="truncate" style={{ color: 'var(--apex-text)' }}>
-                  {tx.event_date} · {tx.event_type}
-                </div>
-                <div className="truncate text-[11px]" style={{ color: 'var(--apex-text-muted)' }}>
-                  {tx.description ?? tx.source}
-                </div>
-              </div>
-              <div className="font-mono font-semibold" style={{ color: tx.coins >= 0 ? 'var(--apex-success-text)' : 'var(--apex-danger)' }}>
-                {tx.coins > 0 ? '+' : ''}
-                {tx.coins}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-// -----------------------------------------------------------
-// History block
-// -----------------------------------------------------------
-
-function HistoryBlock({
-  corrections,
-  onPickLog,
-}: {
-  corrections: AdminCorrectionRow[]
-  onPickLog: (log: CorrectionLog) => void
-}) {
-  if (corrections.length === 0) return null
-
-  return (
-    <section
-      className="rounded-2xl p-4"
-      style={{ background: 'var(--apex-surface)', border: '1px solid var(--apex-border)' }}
-    >
-      <div className="flex items-center gap-2 mb-3">
-        <History size={14} style={{ color: 'var(--apex-primary)' }} />
-        <h3 className="text-[14px] font-bold" style={{ color: 'var(--apex-text)' }}>
-          История корректировок
-        </h3>
-      </div>
-      <ul className="space-y-1.5">
-        {corrections.map((c) => (
-          <li
-            key={c.id}
-            className="flex items-center justify-between gap-3 text-[12px] py-1.5"
-            style={{ borderBottom: '1px dashed var(--apex-border)' }}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="truncate" style={{ color: 'var(--apex-text)' }}>
-                {correctionTypeLabels[c.correction_type]} · {correctionStatusLabels[c.status]}
-              </div>
-              <div className="truncate text-[11px]" style={{ color: 'var(--apex-text-muted)' }}>
-                {new Date(c.created_at).toLocaleString('ru-RU')} · {c.reason}
-              </div>
-            </div>
-            {c.executed_steps.length > 0 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  onPickLog({
-                    status: c.status === 'applied' ? 'ok' : 'error',
-                    scenario: c.correction_type,
-                    steps: c.executed_steps,
-                    error: c.error_message ?? undefined,
-                  })
-                }
-                className="text-[11px] px-2 py-1 rounded-full font-semibold"
-                style={{ background: 'var(--apex-bg)', color: 'var(--apex-text-secondary)', border: '1px solid var(--apex-border)' }}
-              >
-                Показать лог
-              </button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }

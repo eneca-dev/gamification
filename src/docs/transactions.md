@@ -37,6 +37,8 @@
 | `practices` | Практики | отдельного фильтра нет, видно во «Все» |
 | `roulette` | Рулетка | В общей истории; прямой `source=roulette` поддержан сервером |
 
+Исправленная сумма видна в исходной операции. У отменённой строки сумма равна нулю, в тексте есть отметка об отмене. Для компенсаций используется отдельная строка источника `admin`. Сервер сбрасывает кэш истории по адресу сотрудника после применения корректировки.
+
 ## Queries
 
 - `getUserTransactions(email, limit, offset, filters)` — список транзакций с обогащением (описание, ссылки на задачи, имена). Кэш-тег `transactions:{email}`, TTL 5 мин
@@ -47,7 +49,7 @@
 
 ## Realtime
 
-Таблица `gamification_transactions` в publication `supabase_realtime` (миграция 084). RLS-политика SELECT для authenticated отдаёт только свои строки (`user_id = my_ws_user_id()`), поэтому событие INSERT приходит только владельцу транзакции. Подписка в `@/modules/cache` инвалидирует `transactions.*` и `balance.*`. Fallback — `refetchOnWindowFocus` у `useRecentTransactions`.
+Таблица `gamification_transactions` в publication `supabase_realtime` (миграция 084). RLS-политика SELECT для authenticated отдаёт только свои строки (`user_id = my_ws_user_id()`), поэтому доступ к строкам ограничен владельцем. Подписка на добавление, изменение и удаление в `@/modules/cache` инвалидирует `transactions.*` и `balance.*`. Fallback — `refetchOnWindowFocus` у `useRecentTransactions`.
 
 ## Компоненты
 

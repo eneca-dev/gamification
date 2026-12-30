@@ -34,6 +34,6 @@ export const realtimeSubscriptions: TableSubscription[] = [
   {
     table: 'gamification_transactions',
     invalidateKeys: [queryKeys.transactions.all, queryKeys.balance.all, queryKeys.bimo.all],
-    event: 'INSERT',
+    event: '*',
   },
 ]
