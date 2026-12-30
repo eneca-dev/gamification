@@ -238,6 +238,8 @@ function DayCell({
     return (
       <button
         type="button"
+        disabled={isToday || isFuture}
+        aria-pressed={selected}
         onClick={() => onToggle(day.date)}
         title={getDayTooltip(day, render, isToday)}
         className="relative transition-all"
@@ -250,7 +252,7 @@ function DayCell({
           border: 'none',
           outline: selected ? '2px solid var(--apex-primary)' : 'none',
           outlineOffset: 1,
-          cursor: 'pointer',
+          cursor: isToday || isFuture ? 'not-allowed' : 'pointer',
         }}
       >
         <svg width={CELL} height={CELL} viewBox="0 0 18 18">
@@ -274,6 +276,8 @@ function DayCell({
   return (
     <button
       type="button"
+      disabled={isToday || isFuture}
+      aria-pressed={selected}
       onClick={() => onToggle(day.date)}
       title={getDayTooltip(day, render, isToday)}
       className="rounded-sm relative transition-all"
@@ -294,7 +298,7 @@ function DayCell({
         outline: selected ? '2px solid var(--apex-primary)' : 'none',
         outlineOffset: 1,
         boxSizing: 'border-box',
-        cursor: 'pointer',
+        cursor: isToday || isFuture ? 'not-allowed' : 'pointer',
       }}
     >
       {showStar && (
@@ -331,9 +335,9 @@ function toRenderStatus(day: CorrectionCalendarDay): RenderStatus {
 function getDayTooltip(day: CorrectionCalendarDay, render: RenderStatus, isToday: boolean): string {
   const parts: string[] = []
   parts.push(formatDate(day.date))
-  if (isToday) parts.push('сегодня')
+  if (isToday) parts.push('сегодня, можно исправить завтра')
   parts.push(statusLabels[render] || '—')
-  if (day.absence_type) parts.push(day.absence_type)
+  if (day.absence_type) parts.push(day.status === 'absent' ? day.label : 'Есть запись об отсутствии')
   if (day.coins > 0) parts.push(`+${day.coins}💎`)
   if (day.revit_launches > 0) parts.push(`Revit ×${day.revit_launches}`)
   if (day.has_shield) parts.push('щит')

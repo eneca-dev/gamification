@@ -63,6 +63,8 @@ function Summary({ log }: { log: CorrectionLog }) {
   const streakBefore = numField(before, 'streak')
   const streakAfter = numField(after, 'streak')
 
+  const revitBefore = numField(before, 'revit')
+  const revitAfter = numField(after, 'revit')
   const parts: string[] = []
   parts.push(`${log.steps.length} шагов`)
   if (balBefore !== null && balAfter !== null) {
@@ -70,7 +72,10 @@ function Summary({ log }: { log: CorrectionLog }) {
     parts.push(`баланс ${diff >= 0 ? '+' : ''}${formatNumber(diff)}💎`)
   }
   if (streakBefore !== null && streakAfter !== null && streakBefore !== streakAfter) {
-    parts.push(`стрик ${streakBefore} → ${streakAfter}`)
+    parts.push(`WS ${streakBefore} → ${streakAfter}`)
+  }
+  if (revitBefore !== null && revitAfter !== null && revitBefore !== revitAfter) {
+    parts.push(`Revit ${revitBefore} → ${revitAfter}`)
   }
 
   const label = log.status === 'preview' ? 'Если применить:' : log.status === 'ok' ? 'Готово:' : 'Прервано:'
@@ -144,7 +149,8 @@ function formatStep(step: CorrectionStep): FormattedStep {
       const reason = strField(d, 'reason')
 
       const metrics: string[] = []
-      if (streak !== null) metrics.push(`стрик ${streak}`)
+      if (streak !== null) metrics.push(`WS ${streak}`)
+      if (numField(d, 'revit') !== null) metrics.push(`Revit ${numField(d, 'revit')}`)
       if (balance !== null) metrics.push(`баланс ${formatNumber(balance)} 💎`)
       if (balanceMismatch && txSum !== null && balance !== null) {
         metrics.push(`баланс ≠ транзакций (${formatNumber(balance)} vs ${formatNumber(txSum)})`)
@@ -194,6 +200,27 @@ function formatStep(step: CorrectionStep): FormattedStep {
       return { title: `Создано событие «красный день» за ${date ? formatDate(date) : '—'}` }
     }
 
+    case 'appeal_reopened':
+      return { title: step.message, subtitle: strField(d, 'review_comment') ?? undefined }
+    case 'undo':
+      return { title: step.message, subtitle: `ID ${strField(d, 'original') ?? '—'}` }
+    case 'money': {
+      const old = numField(d, 'old_coins')
+      const next = numField(d, 'coins')
+      const oldDate = strField(d, 'old_date')
+      const date = strField(d, 'date')
+      const source = strField(d, 'source')
+      const oldDescription = strField(d, 'old_description')
+      const description = strField(d, 'description')
+      const parts = [
+        next !== null ? [old, next].filter(n => n !== null).map(n => formatCoinsSigned(Number(n))).join(' → ') : '',
+        date ? oldDate && oldDate !== date ? `${formatDate(oldDate)} → ${formatDate(date)}` : formatDate(date) : '',
+        numField(d, 'byn') !== null ? `${numField(d, 'byn')} BYN` : '',
+        description !== oldDescription ? `${oldDescription || 'По умолчанию'} → ${description || 'По умолчанию'}` : '',
+        source === 'ws' || source === 'revit' ? 'Учитывается в рейтинге за соответствующий период' : '',
+      ]
+      return { title: step.message, subtitle: parts.filter(Boolean).join(' · ') }
+    }
     case 'add_transaction': {
       const type = strField(d, 'event_type')
       const date = strField(d, 'date')
@@ -250,7 +277,7 @@ function formatStep(step: CorrectionStep): FormattedStep {
       const after = strField(d, 'status_after') ?? '—'
       const absenceType = strField(d, 'absence_type')
       return {
-        title: `Статус дня: ${describeStatus(before)} → ${describeStatus(after)}${absenceType ? ` (${describeAbsenceType(absenceType)})` : ''}`,
+        title: `День ${strField(d, 'date') ?? ''} · ${describeStatus(before)} → ${describeStatus(after)}${absenceType ? ` (${describeAbsenceType(absenceType)})` : ''}`,
       }
     }
 
@@ -283,7 +310,7 @@ function formatStep(step: CorrectionStep): FormattedStep {
           subtitle: `${date ? formatDate(date) : ''} — выходной, отсутствие или неактивный пользователь`,
         }
       }
-      return { title: `Добавлен Revit-день за ${date ? formatDate(date) : '—'}`, subtitle: '+10 💎' }
+      return { title: `Добавлен Revit-день за ${date ? formatDate(date) : '—'}`, subtitle: formatCoinsSigned(numField(d, 'coins') ?? 0) }
     }
 
     case 'revit_remove': {

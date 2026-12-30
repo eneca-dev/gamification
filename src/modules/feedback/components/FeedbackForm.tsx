@@ -22,15 +22,6 @@ interface FeedbackFormProps {
   appealTransactions?: AppealTransaction[]
 }
 
-// WS-события хранятся с event_date = рабочий день + 1
-const DATE_MINUS_ONE_TYPES = new Set(['red_day', 'wrong_status_report'])
-
-function txUserDate(tx: AppealTransaction): string {
-  const d = new Date(tx.event_date + 'T00:00:00')
-  if (DATE_MINUS_ONE_TYPES.has(tx.event_type)) d.setDate(d.getDate() - 1)
-  return d.toISOString().slice(0, 10)
-}
-
 function formatDateHuman(iso: string): string {
   const [y, m, d] = iso.split('-')
   return `${d}.${m}.${y}`
@@ -164,30 +155,17 @@ export function FeedbackForm({ appealCalendar, appealTransactions }: FeedbackFor
     const covered = new Set<string>()
     if (!appealTransactions || appealDates.size === 0) return covered
     for (const tx of appealTransactions) {
-      if (appealDates.has(txUserDate(tx))) covered.add(tx.id)
+      if (tx.coins < 0 && appealDates.has(tx.event_date)) covered.add(tx.id)
     }
     return covered
   }, [appealTransactions, appealDates])
 
   const appealTotalCoins = useMemo(() => {
-    let sum = 0
-    const counted = new Set<string>()
-    if (appealTransactions) {
-      for (const tx of appealTransactions) {
-        if (appealDates.has(txUserDate(tx))) {
-          sum += tx.coins
-          counted.add(tx.id)
-        }
-      }
-      for (const tx of appealTransactions) {
-        if (appealTxIds.has(tx.id) && !counted.has(tx.id)) {
-          sum += tx.coins
-          counted.add(tx.id)
-        }
-      }
-    }
-    return sum
-  }, [appealTransactions, appealDates, appealTxIds])
+    const byDay = (appealCalendar ?? []).reduce((sum, day) =>
+      sum + (appealDates.has(day.date) ? day.negative_coins : 0), 0)
+    return (appealTransactions ?? []).reduce((sum, tx) =>
+      sum + (appealTxIds.has(tx.id) && !coveredByDates.has(tx.id) ? tx.coins : 0), byDay)
+  }, [appealCalendar, appealTransactions, appealDates, appealTxIds, coveredByDates])
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -489,7 +467,7 @@ export function FeedbackForm({ appealCalendar, appealTransactions }: FeedbackFor
                   </span>
                 )}
               </div>
-              {appealTotalCoins < 0 && (
+              {appealTotalCoins !== 0 && (
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: 'var(--apex-error-bg)', color: 'var(--apex-danger)' }}>
                   Сумма: {appealTotalCoins.toLocaleString('ru-RU')} 💎
                 </span>

@@ -107,9 +107,13 @@ export default async function AchievementsPage() {
           <AiUsageCard title="ЭНЭКА.Практики" month={normMonth}
             events={practiceData ? practiceData.created + practiceData.approved : null}
             dates={practiceData?.dates ?? []}
-            summary={practiceData ? `Опубликовано карточек: ${practiceData.created} · Одобрено чужих: ${practiceData.approved}` : undefined}
+            summary={practiceData
+              ? `Опубликовано карточек: ${practiceData.created}${practiceData.canApprove ? ` · Одобрено чужих: ${practiceData.approved}` : ''}`
+              : undefined}
             showProgress={false}
-            rule="Кристаллы за первую публикацию своей карточки и за одобрение чужой. Данные обновляются раз в сутки." />
+            rule={practiceData?.canApprove
+              ? 'Кристаллы автору, когда карточку одобрили и опубликовали, и тому, кто одобрил чужую карточку. Данные обновляются раз в сутки.'
+              : 'Кристаллы, когда вашу карточку одобрили и опубликовали. Данные обновляются раз в сутки.'} />
         )}
       </div>
 

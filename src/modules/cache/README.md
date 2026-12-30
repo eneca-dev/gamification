@@ -284,7 +284,7 @@ myEntity: {
 `postgres_changes` на таблицу и при событии инвалидирует указанные query keys.
 Активные подписки: `gratitudes` (INSERT → `gratitudes.all`, `balance.all`,
 `achievements.all` — прогресс достижений за благодарности у получателя),
-`gamification_transactions` (INSERT → `transactions.all`, `balance.all`; RLS отдаёт только свои строки).
+`gamification_transactions` (INSERT, UPDATE, DELETE → `transactions.all`, `balance.all`, `bimo.all`).
 
 ### Добавление подписки
 

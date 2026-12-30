@@ -7,6 +7,7 @@ import { airtableCreateRecord } from '@/config/airtable'
 import { getCurrentUser } from '@/modules/auth'
 import type { ActionResult } from '@/modules/cache'
 
+import { fetchAll } from '@/lib/fetch-all'
 import { FeedbackSchema } from './types'
 import type { AppealStatus, FeedbackInput } from './types'
 import { sendAppealToTeams, sendFeedbackToTeams } from './teams'
@@ -39,66 +40,36 @@ function buildAppealHeader(sortedDates: string[], txCount: number): string {
 interface AppealSumResult {
   totalCoins: number
   txDatesFromIds: string[]
+  snapshot: { id: string; event_date: string; coins: number; description: string }[]
 }
 
-/**
- * Сумма списания по комбинированной выборке дней + ID транзакций.
- * Дедупликация: если транзакция попадает в выбранный день, второй раз её не считаем.
- */
 async function computeAppealSum(
   userId: string,
   dates: string[],
-  transactionIds: string[]
+  transactionIds: string[],
 ): Promise<AppealSumResult> {
-  const supabase = createSupabaseAdminClient()
-
-  // Для ws-событий event_date сдвинут +1 триггером trg_fix_ws_event_date,
-  // поэтому расширяем диапазон дней на день вперёд.
-  const expandedDates = new Set<string>()
-  for (const d of dates) {
-    expandedDates.add(d)
-    const next = new Date(d + 'T00:00:00Z')
-    next.setUTCDate(next.getUTCDate() + 1)
-    expandedDates.add(next.toISOString().slice(0, 10))
+  const db = createSupabaseAdminClient()
+  const chosen = new Set(transactionIds)
+  const days = new Set(dates)
+  const fields = 'transaction_id, work_date, coins, description, event_name'
+  const [byDay, byId] = await Promise.all([
+    days.size ? fetchAll(() => db.from('view_correction_transactions').select(fields)
+      .eq('user_id', userId).in('work_date', [...days]).lt('coins', 0).order('transaction_id')) : [],
+    chosen.size ? fetchAll(() => db.from('view_correction_transactions').select(fields)
+      .eq('user_id', userId).in('transaction_id', [...chosen]).order('transaction_id')) : [],
+  ])
+  if (byId.length !== chosen.size) throw new Error('В списке есть недоступные операции')
+  const rows = new Map([...byId, ...byDay].map(t => [t.transaction_id, t]))
+  const snapshot = [...rows.values()].map(t => ({
+    id: t.transaction_id as string,
+    event_date: t.work_date as string,
+    coins: t.coins as number,
+    description: (t.description || t.event_name) as string,
+  }))
+  return {
+    snapshot, totalCoins: snapshot.reduce((sum, tx) => sum + tx.coins, 0),
+    txDatesFromIds: byId.map(t => t.work_date as string),
   }
-
-  const includedTxIds = new Set<string>()
-  let total = 0
-
-  // Шаг 1: суммируем все отрицательные транзакции в выбранных днях
-  if (expandedDates.size > 0) {
-    const { data } = await supabase
-      .from('gamification_transactions')
-      .select('id, coins, event_date')
-      .eq('user_id', userId)
-      .in('event_date', Array.from(expandedDates))
-      .lt('coins', 0)
-    for (const row of data ?? []) {
-      includedTxIds.add(row.id as string)
-      total += row.coins as number
-    }
-  }
-
-  // Шаг 2: подтягиваем явно выбранные транзакции (которых ещё нет) и считаем их coins + event_date
-  const txDatesFromIds: string[] = []
-  if (transactionIds.length > 0) {
-    const { data } = await supabase
-      .from('gamification_transactions')
-      .select('id, coins, event_date')
-      .eq('user_id', userId)
-      .in('id', transactionIds)
-    for (const row of data ?? []) {
-      const id = row.id as string
-      const eventDate = row.event_date as string | null
-      if (eventDate) txDatesFromIds.push(eventDate)
-      if (!includedTxIds.has(id)) {
-        includedTxIds.add(id)
-        total += row.coins as number
-      }
-    }
-  }
-
-  return { totalCoins: total, txDatesFromIds }
 }
 
 export async function submitFeedback(
@@ -152,7 +123,13 @@ export async function submitFeedback(
       return { success: false, error: 'Выберите хотя бы один день или одну операцию' }
     }
 
-    const sumResult = await computeAppealSum(wsUserId, data.dates, data.transaction_ids)
+    let sumResult: AppealSumResult
+    try {
+      sumResult = await computeAppealSum(wsUserId, data.dates, data.transaction_ids)
+    } catch {
+      return { success: false, error: 'Не удалось подтвердить операции. Обновите список и повторите отправку.' }
+    }
+    supabaseRow.appeal_snapshot = sumResult.snapshot
     totalCoins = sumResult.totalCoins
     appealTxDatesFromIds = sumResult.txDatesFromIds
 
@@ -268,7 +245,10 @@ export async function updateAppealStatus(
   comment: string | null
 ): Promise<ActionResult<null>> {
   const user = await getCurrentUser()
-  if (!user?.isAdmin) return { success: false, error: 'Недостаточно прав' }
+  if (!user?.isAdmin || user.isImpersonating) return { success: false, error: 'Недостаточно прав' }
+  if (!['approved', 'rejected'].includes(status) || (status === 'rejected' && (comment?.trim().length ?? 0) < 3)) {
+    return { success: false, error: 'Проверьте решение и причину отклонения' }
+  }
 
   const supabase = createSupabaseAdminClient()
   const { data: existing, error: readErr } = await supabase
@@ -280,21 +260,15 @@ export async function updateAppealStatus(
   if (readErr || !existing) return { success: false, error: 'Обжалование не найдено' }
   if (existing.type !== 'appeal') return { success: false, error: 'Это не обжалование' }
 
-  const { error } = await supabase
-    .from('feedback')
-    .update({
-      status,
-      review_comment: comment,
-      reviewed_at: new Date().toISOString(),
-      reviewed_by: user.id,
-    })
-    .eq('id', id)
-
-  if (error) return { success: false, error: 'Ошибка обновления статуса' }
+  const { error } = await supabase.rpc('fn_correction_review_appeal', {
+    p_id: id, p_status: status, p_comment: comment?.trim() || null, p_reviewer: user.id,
+  })
+  if (error) return { success: false, error: error.message }
 
   revalidatePath('/admin/appeals')
   revalidatePath('/admin/feedback')
   const wsUserId = existing.ws_user_id as string | null
   if (wsUserId) revalidatePath(`/admin/corrections/${wsUserId}`)
+  revalidatePath('/')
   return { success: true, data: null }
 }

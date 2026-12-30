@@ -11,6 +11,8 @@ import type { CorrectionUserAppeal } from '../types'
 interface UserAppealsCardProps {
   appeals: CorrectionUserAppeal[]
   highlightAppealId?: string | null
+  onReviewed?: () => void
+  onTransaction?: (appeal: CorrectionUserAppeal, id: string) => void
   onPrefillFromAppeal?: (appeal: CorrectionUserAppeal) => void
 }
 
@@ -54,7 +56,7 @@ function StatusBadge({ status }: { status: AppealStatus }) {
   )
 }
 
-export function UserAppealsCard({ appeals, highlightAppealId, onPrefillFromAppeal }: UserAppealsCardProps) {
+export function UserAppealsCard({ appeals, highlightAppealId, onPrefillFromAppeal, onTransaction, onReviewed }: UserAppealsCardProps) {
   // По умолчанию карточка свёрнута. Разворачивается автоматически только если
   // есть highlightAppealId (переход со страницы обжалований админом).
   const [expanded, setExpanded] = useState(Boolean(highlightAppealId))
@@ -108,6 +110,7 @@ export function UserAppealsCard({ appeals, highlightAppealId, onPrefillFromAppea
         return
       }
       cancelReview()
+      onReviewed?.()
     })
   }
 
@@ -187,7 +190,7 @@ export function UserAppealsCard({ appeals, highlightAppealId, onPrefillFromAppea
                               обработано: {formatDate(appeal.reviewed_at)}
                             </span>
                           )}
-                          {appeal.total_coins != null && appeal.total_coins < 0 && (
+                          {appeal.total_coins != null && (
                             <span
                               className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
                               style={{ background: 'var(--apex-error-bg)', color: 'var(--apex-danger)' }}
@@ -198,7 +201,7 @@ export function UserAppealsCard({ appeals, highlightAppealId, onPrefillFromAppea
                         </div>
                         {appeal.status === 'new' && !isReviewing && (
                           <div className="flex gap-1.5">
-                            {onPrefillFromAppeal && appeal.dates && appeal.dates.length > 0 && (
+                            {onPrefillFromAppeal && (Boolean(appeal.dates?.length) || appeal.transactions.length > 0) && (
                               <button
                                 type="button"
                                 onClick={() => onPrefillFromAppeal(appeal)}
@@ -240,14 +243,18 @@ export function UserAppealsCard({ appeals, highlightAppealId, onPrefillFromAppea
                       {appeal.transactions.length > 0 && (
                         <div className="text-xs flex flex-col gap-0.5">
                           <span className="text-[11px]" style={{ color: 'var(--apex-text-muted)' }}>
-                            Операции ({appeal.transactions.length}):
+                            Операции при подаче ({appeal.transactions.length})
                           </span>
                           <ul className="flex flex-col gap-0.5 pl-3">
                             {appeal.transactions.map((tx) => (
                               <li key={tx.id} className="flex items-center justify-between gap-2">
-                                <span className="truncate" style={{ color: 'var(--apex-text)' }}>
-                                  {tx.description}
-                                </span>
+                                <div className="min-w-0">
+                                  <p>{tx.event_date} · {tx.description}</p>
+                                  {onTransaction && appeal.status === 'new' && (
+                                    <button type="button" className="text-[var(--apex-primary)] underline"
+                                      onClick={() => onTransaction(appeal, tx.id)}>К операции</button>
+                                  )}
+                                </div>
                                 <span
                                   className="shrink-0 text-[11px] font-semibold"
                                   style={{ color: 'var(--apex-danger)' }}
@@ -329,7 +336,7 @@ export function UserAppealsCard({ appeals, highlightAppealId, onPrefillFromAppea
                           borderColor: 'var(--apex-border)',
                           color: 'var(--apex-text)',
                         }}
-                        placeholder={reviewAction === 'approved' ? 'Что сделано (например: применена корректировка)' : 'Почему отклонено'}
+                        placeholder={reviewAction === 'approved' ? 'Какая корректировка выполнена' : 'Почему отклонено'}
                       />
                       {error && (
                         <p className="text-[11px]" style={{ color: 'var(--apex-danger)' }}>{error}</p>

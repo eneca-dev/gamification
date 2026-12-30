@@ -12,29 +12,27 @@ interface CorrectionsUsersTableProps {
   users: CorrectionUserRow[]
 }
 
+function normalizeSearch(text: string) {
+  return text.toLowerCase().replaceAll('ё', 'е')
+}
+
 export function CorrectionsUsersTable({ users }: CorrectionsUsersTableProps) {
   const [search, setSearch] = useState('')
   const [mismatchOnly, setMismatchOnly] = useState(false)
   const [inactiveShown, setInactiveShown] = useState(false)
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const words = normalizeSearch(search).split(/\s+/).filter(Boolean)
     return users
-      .filter((u) => (inactiveShown ? true : u.is_active))
-      .filter((u) => (mismatchOnly ? u.balance_mismatch : true))
       .filter((u) => {
-        if (!q) return true
-        return (
-          u.name.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q) ||
-          (u.department ?? '').toLowerCase().includes(q) ||
-          (u.team ?? '').toLowerCase().includes(q)
-        )
+        if (!words.length) return (inactiveShown || u.is_active) && (!mismatchOnly || u.balance_mismatch)
+        const text = normalizeSearch([u.name, u.email, u.department, u.team].join(' '))
+        return words.every((word) => text.includes(word))
       })
       .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
   }, [users, search, mismatchOnly, inactiveShown])
 
-  const mismatchCount = useMemo(() => users.filter((u) => u.balance_mismatch).length, [users])
+  const mismatchCount = useMemo(() => users.filter((u) => u.balance_mismatch && (inactiveShown || u.is_active)).length, [users, inactiveShown])
 
   return (
     <div className="space-y-3">
@@ -118,12 +116,16 @@ function Toolbar({
           style={{ color: 'var(--apex-text)' }}
         />
       </div>
-      <ToolbarChip active={mismatchOnly} onClick={onMismatchToggle} icon={AlertTriangle}>
-        Баланс ≠ транзакции · {mismatchCount}
-      </ToolbarChip>
-      <ToolbarChip active={inactiveShown} onClick={onInactiveToggle}>
-        {inactiveShown ? 'Все пользователи' : 'Только активные'}
-      </ToolbarChip>
+      {!search.trim() && (
+        <>
+          <ToolbarChip active={mismatchOnly} onClick={onMismatchToggle} icon={AlertTriangle}>
+            Баланс ≠ транзакции · {mismatchCount}
+          </ToolbarChip>
+          <ToolbarChip active={inactiveShown} onClick={onInactiveToggle}>
+            {inactiveShown ? 'Все пользователи' : 'Только активные'}
+          </ToolbarChip>
+        </>
+      )}
       <div className="text-[12px] ml-auto" style={{ color: 'var(--apex-text-muted)' }}>
         Показано: {total}
       </div>

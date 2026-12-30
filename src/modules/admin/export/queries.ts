@@ -1,3 +1,4 @@
+import { fetchAll } from '@/lib/fetch-all'
 import { createSupabaseAdminClient } from '@/config/supabase'
 
 import { eventSource, transactionMetrics } from './transaction-metrics'
@@ -5,23 +6,6 @@ import { eventSource, transactionMetrics } from './transaction-metrics'
 import type { ExportReport, ExportSheet } from './types'
 
 // ─────────────────────────── общие хелперы ───────────────────────────
-const PAGE = 1000
-
-type Rangeable<T> = {
-  range: (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
-}
-async function fetchAll<T>(build: () => Rangeable<T>): Promise<T[]> {
-  const rows: T[] = []
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await build().range(from, from + PAGE - 1)
-    if (error) throw new Error(error.message)
-    if (!data?.length) break
-    rows.push(...data)
-    if (data.length < PAGE) break
-  }
-  return rows
-}
-
 const dmy = (d: string | null): string => {
   if (!d) return ''
   const [y, m, day] = String(d).slice(0, 10).split('-')
